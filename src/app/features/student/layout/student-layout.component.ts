@@ -1,0 +1,507 @@
+import { Component, HostListener, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { CommonModule } from '@angular/common';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { filter } from 'rxjs/operators';
+import { AuthService } from '../../../core/services/auth.service';
+import { DataService } from '../../../core/services/data.service';
+import { NoticeService } from '../../../core/services/notice.service';
+import { db } from '../../../core/firebase';
+import { InboxItem, NotificationItem, NotificationRecord, Subject, Task } from '../../../core/models';
+import { FooterBarComponent } from '../../../shared/footer-bar.component';
+
+type StudentNavItem = { path: string; label: string; subtitle: string; keywords: string[] };
+
+const STUDENT_NAV: StudentNavItem[] = [
+  { path: 'dashboard', label: 'Dashboard', subtitle: 'Your academic overview at a glance.', keywords: ['home', 'overview', 'summary'] },
+  { path: 'deadlines', label: 'Deadlines', subtitle: 'Upcoming due dates and alerts.', keywords: ['due', 'calendar', 'alerts'] },
+  { path: 'tasks', label: 'My Tasks', subtitle: 'Track and complete your coursework.', keywords: ['assignments', 'activities', 'todo'] },
+  { path: 'notes', label: 'My Notes', subtitle: 'Your saved class notes and reviewers.', keywords: ['reviewers', 'documents', 'notes'] },
+  { path: 'profile', label: 'Profile & Settings', subtitle: 'Manage your student details and account.', keywords: ['account', 'password', 'settings', 'profile'] },
+  { path: 'announcements', label: 'Announcements', subtitle: 'Updates from your instructors and admin.', keywords: ['posts', 'news', 'updates'] },
+];
+
+@Component({
+  selector: 'app-student-layout',
+  standalone: true,
+  imports: [CommonModule, RouterOutlet, RouterLink, FooterBarComponent],
+  template: `
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark"><img class="logo" src="acadsync-logo.webp" alt="AcadSync logo" /></span><div class="brand-text"><strong>Acad<span class="sync">Sync</span></strong><small>Student Workspace</small></div></div>
+      <div class="side-sep"></div>
+      <p class="side-label">Menu</p>
+      <nav>
+        <a routerLink="dashboard" [class.active]="activeSection() === 'dashboard'">
+          <span class="ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg>
+          </span>
+          Dashboard
+        </a>
+        <a routerLink="deadlines" [class.active]="activeSection() === 'deadlines'">
+          <span class="ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3.5 10h17"/><path d="M8 14h3"/></svg>
+          </span>
+          Deadlines
+        </a>
+        <a routerLink="tasks" [class.active]="activeSection() === 'tasks'">
+          <span class="ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12l2 2 4-4"/></svg>
+          </span>
+          My Tasks
+        </a>
+        <a routerLink="notes" [class.active]="activeSection() === 'notes'">
+          <span class="ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>
+          </span>
+          My Notes
+        </a>
+        <a routerLink="announcements" [class.active]="activeSection() === 'announcements'">
+          <span class="ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M3 11v3a2 2 0 0 0 2 2h1l4 4V5L6 9H5a2 2 0 0 0-2 2Z"/><path d="M16 8a5 5 0 0 1 0 8"/><path d="M19 5a8 8 0 0 1 0 14"/></svg>
+          </span>
+          Announcements
+        </a>
+      </nav>
+    </aside>
+    <main class="main">
+      <header class="top">
+        <div class="greet">
+          <h2>{{pageTitle()}}</h2>
+          <div class="top-flash" *ngIf="notice.message()" role="status" aria-live="polite">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>
+            <span [title]="notice.message()">{{notice.message()}}</span>
+          </div>
+        </div>
+        <div class="search-wrap" (click)="$event.stopPropagation()">
+          <span class="search-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+          </span>
+          <input
+            class="search-input"
+            type="search"
+            [value]="searchQuery()"
+            (input)="searchQuery.set($any($event.target).value)"
+            (focus)="searchFocused.set(true)"
+            (keydown.enter)="goFirstResult()"
+            (keydown.escape)="clearSearch()"
+            placeholder="Search pages…"
+            aria-label="Search pages"
+          />
+          <button class="search-clear" type="button" *ngIf="searchQuery()" (click)="clearSearch()" aria-label="Clear search">✕</button>
+          <div class="search-menu" *ngIf="searchFocused() && searchQuery().trim()">
+            <button class="search-result" type="button" *ngFor="let r of searchResults()" (click)="go(r.path)">
+              <span>{{r.label}}</span>
+              <small>{{r.subtitle}}</small>
+            </button>
+            <div class="search-empty" *ngIf="!searchResults().length">No pages match “{{searchQuery().trim()}}”.</div>
+          </div>
+        </div>
+        <div class="top-actions">
+          <div class="bell-wrap">
+            <button class="icon-btn bell" (click)="toggleNotifs()" [attr.aria-expanded]="showNotifs()" aria-label="Notifications">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.2c0 .8-.3 1.5-.8 2.1L4 16.3h16l-1.2-2c-.5-.6-.8-1.3-.8-2.1V9a6 6 0 0 0-6-6Z"/><path d="M9.8 19a2.2 2.2 0 0 0 4.4 0"/></svg>
+              <span class="count" *ngIf="badgeCount() > 0">{{badgeCount()}}</span>
+            </button>
+            <div class="notif-panel" *ngIf="showNotifs()">
+              <div class="notif-head">
+                <strong>Notifications</strong>
+                <button class="refresh" (click)="refresh()" title="Refresh" aria-label="Refresh notifications">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V9H15"/></svg>
+                </button>
+              </div>
+              <div class="notif-tabs">
+                <button [class.on]="notifTab() === 'active'" (click)="notifTab.set('active')">
+                  Active <span class="pill">{{notifications().length}}</span>
+                </button>
+                <button [class.on]="notifTab() === 'inbox'" (click)="openInbox()">
+                  Alerts <span class="pill">{{unreadInboxCount()}}</span>
+                </button>
+                <button [class.on]="notifTab() === 'history'" (click)="notifTab.set('history')">
+                  History <span class="pill">{{history().length}}</span>
+                </button>
+              </div>
+              <div class="notif-body">
+                <ng-container *ngIf="notifTab() === 'active'">
+                  <ng-container *ngIf="notifications().length; else noNotif">
+                    <div class="notif" *ngFor="let n of notifications()" [class.unread]="newlyRead().has(n.task.id)" (click)="dismissAlert(n.task.id)" style="cursor:pointer;">
+                      <span class="dot" [class.overdue]="n.type === 'overdue'" aria-hidden="true"></span>
+                      <div class="notif-text"><strong>{{n.task.title}}</strong><small>{{n.subjectName}} · due {{n.dueDate}}</small></div>
+                      <span class="tag" [class.overdue]="n.type === 'overdue'">{{n.type === 'overdue' ? 'Late' : 'Soon'}}</span>
+                    </div>
+                  </ng-container>
+                  <ng-template #noNotif><div class="notif-empty">You're all clear. No deadlines in the next 48 hours.</div></ng-template>
+                </ng-container>
+                <ng-container *ngIf="notifTab() === 'inbox'">
+                  <ng-container *ngIf="inbox().length; else noInbox">
+                    <div class="notif" *ngFor="let i of inbox()" [class.unread]="newlyRead().has(i.id)" (click)="markInboxRead(i.id)" style="cursor:pointer;">
+                      <span class="dot" [class.completed]="i.read" aria-hidden="true"></span>
+                      <div class="notif-text">
+                        <strong>{{i.title}} <span class="tag" *ngIf="newlyRead().has(i.id)">New</span></strong>
+                        <small *ngIf="i.body">{{i.body}}</small>
+                      </div>
+                      <button class="link" *ngIf="!i.read" (click)="markInboxRead(i.id)" style="font-size:.7rem;">Mark read</button>
+                    </div>
+                  </ng-container>
+                  <ng-template #noInbox><div class="notif-empty">No announcements yet.</div></ng-template>
+                </ng-container>
+                <ng-container *ngIf="notifTab() === 'history'">
+                  <ng-container *ngIf="history().length; else noHistory">
+                    <div *ngFor="let g of historyGroups()">
+                      <p class="group-label">{{g.label}}</p>
+                      <div class="notif" *ngFor="let h of g.items">
+                        <span class="dot" [class.overdue]="h.type === 'overdue'" [class.completed]="h.type === 'completed'" aria-hidden="true"></span>
+                        <div class="notif-text">
+                          <strong>{{h.title}}</strong>
+                          <small>{{h.subjectName}} · {{h.type === 'completed' ? 'Completed' : h.type === 'overdue' ? 'Deadline passed' : 'Due soon'}} · {{h.dueDate}}</small>
+                        </div>
+                      </div>
+                    </div>
+                  </ng-container>
+                  <ng-template #noHistory><div class="notif-empty">No history yet. Deadline alerts are saved here as they arrive.</div></ng-template>
+                </ng-container>
+              </div>
+            </div>
+          </div>
+          <div class="profile-menu" (click)="$event.stopPropagation()">
+            <button class="me" type="button" (click)="toggleProfileMenu()" [attr.aria-expanded]="showProfileMenu()" aria-haspopup="menu" title="Account menu">
+              <span class="me-avatar">
+                <img *ngIf="photoURL()" [src]="photoURL()" alt="" />
+                <ng-container *ngIf="!photoURL()">{{initials()}}</ng-container>
+              </span>
+              <span class="me-text"><strong>{{auth.profile()?.displayName}}</strong><small>{{auth.studentProfile()?.course}}</small></span>
+              <svg class="me-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="profile-dropdown" *ngIf="showProfileMenu()" role="menu">
+              <a class="profile-item" routerLink="/student/profile" (click)="showProfileMenu.set(false)" role="menuitem">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M5.2 19.4a6.9 6.9 0 0 1 13.6 0"/></svg>
+                <span>My Profile</span>
+              </a>
+              <div class="profile-sep"></div>
+              <button class="profile-item danger" type="button" (click)="logout()" role="menuitem">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
+                <span>Log Out</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+      <div class="page">
+        <router-outlet />
+      </div>
+      <app-footer-bar />
+    </main>
+  </div>
+  `,
+  styles: [`
+    .shell { height:100vh; overflow:hidden; display:grid; grid-template-columns:280px 1fr; background:transparent; }
+    .sidebar { background:linear-gradient(180deg,#1e40af 0%,#1e3a8a 55%,#172554 100%); padding:1.35rem 1.25rem; display:flex; flex-direction:column; position:sticky; top:0; height:100vh; color:#fff; border-right:1px solid rgba(255,255,255,.08); }
+    .brand { display:flex; gap:.8rem; align-items:center; margin:-.35rem -.35rem .15rem; padding:.7rem .75rem; border-radius:14px; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.22); box-shadow:inset 0 1px 0 rgba(255,255,255,.12), 0 10px 24px rgba(2,20,60,.2); }
+    .brand-mark { width:64px; height:64px; flex:0 0 64px; display:grid; place-items:center; background:none; border:0; box-shadow:none; }
+    .brand-text { min-width:0; display:flex; flex-direction:column; gap:.12rem; }
+    .brand strong { display:block; color:#fff; font-family:var(--font-display); letter-spacing:-.015em; font-size:1.15rem; line-height:1.15; }
+    .brand strong .sync { color:#fbbf24; }
+    .brand small { color:rgba(255,255,255,.55); font-size:.62rem; font-weight:600; letter-spacing:.14em; text-transform:uppercase; }
+    .logo { height:56px; width:56px; object-fit:contain; display:block; filter:drop-shadow(0 2px 6px rgba(2,20,60,.35)); }
+    .side-sep { height:1px; margin:.75rem .2rem 1.05rem; background:linear-gradient(90deg,rgba(255,255,255,.18),rgba(255,255,255,.02)); }
+    .side-label { margin:0 0 .5rem; padding:0 .45rem; font-size:.65rem; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:rgba(255,255,255,.4); }
+    nav { display:flex; flex-direction:column; gap:.3rem; }
+    nav a { display:flex; align-items:center; gap:.8rem; padding:.6rem .7rem; border-radius:11px; color:rgba(255,255,255,.72); font-weight:600; transition:background .18s ease, color .18s ease; }
+    nav a .ico { width:20px; height:20px; flex:0 0 20px; display:grid; place-items:center; color:rgba(255,255,255,.55); transition:color .18s ease; }
+    nav a .ico svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+    nav a:hover { background:rgba(255,255,255,.08); color:#fff; }
+    nav a:hover .ico { color:#fff; }
+    nav a.active { background:rgba(255,255,255,.18); color:#fff; box-shadow:inset 0 0 0 1px rgba(255,255,255,.38), 0 8px 20px rgba(2,20,60,.18); }
+    nav a.active .ico { color:#fff; }
+    .main { padding:0 2rem; min-width:0; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+    .page { flex:1 1 auto; min-height:0; overflow-y:auto; padding-bottom:2rem; }
+    .top { position:sticky; top:0; z-index:20; display:flex; justify-content:space-between; gap:1rem; align-items:center; margin:0 -2rem 1.6rem; padding:1.45rem 2rem; background:linear-gradient(90deg, rgba(30,58,138,.98) 0%, rgba(30,64,175,.88) 22%, rgba(30,58,138,.90) 100%), url('/top-banner.png') center/cover no-repeat; border-bottom:2px solid rgba(255,255,255,.14); border-radius:0; color:#fff; box-shadow:0 8px 24px rgba(30,58,138,.28); }
+    .greet { min-width:0; flex:1; overflow:hidden; }
+    .top h2 { margin:0; font-size:1.6rem; letter-spacing:-.03em; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .top-flash { display:inline-flex; align-items:center; gap:.4rem; max-width:100%; margin-top:.32rem; padding:.2rem .6rem; border-radius:999px; background:rgba(16,185,129,.18); border:1px solid rgba(110,231,183,.48); color:#d1fae5; font-size:.74rem; font-weight:600; line-height:1.3; }
+    .top-flash svg { width:13px; height:13px; flex:0 0 13px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+    .top-flash span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .top p { margin:.25rem 0 0; font-size:.9rem; color:rgba(255,255,255,.78); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .search-wrap { position:relative; flex:1 1 280px; max-width:420px; min-width:0; }
+    .search-input { width:100%; height:42px; padding:0 2.4rem 0 2.5rem; border-radius:12px; border:1px solid rgba(255,255,255,.24); background:rgba(255,255,255,.12); color:#fff; font:inherit; font-size:.86rem; outline:0; transition:background .18s ease, border-color .18s ease, box-shadow .18s ease; }
+    .search-input::placeholder { color:rgba(255,255,255,.62); }
+    .search-input:focus { background:rgba(255,255,255,.18); border-color:rgba(255,255,255,.45); box-shadow:0 0 0 3px rgba(255,255,255,.12); }
+    .search-input::-webkit-search-cancel-button { display:none; }
+    .search-ico { position:absolute; left:.85rem; top:50%; transform:translateY(-50%); width:16px; height:16px; color:rgba(255,255,255,.68); pointer-events:none; }
+    .search-ico svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+    .search-clear { position:absolute; right:.5rem; top:50%; transform:translateY(-50%); width:24px; height:24px; display:grid; place-items:center; border:0; border-radius:6px; background:rgba(255,255,255,.16); color:#fff; cursor:pointer; font-size:.68rem; line-height:1; }
+    .search-clear:hover { background:rgba(255,255,255,.28); }
+    .search-menu { position:absolute; left:0; right:0; top:calc(100% + 8px); z-index:40; padding:.3rem; border:1px solid #e1e9f4; border-radius:12px; background:#fff; box-shadow:0 22px 48px rgba(11,30,70,.18); overflow:hidden; }
+    .search-result { display:flex; align-items:center; justify-content:space-between; gap:1rem; width:100%; padding:.55rem .65rem; border:0; border-radius:8px; background:none; text-align:left; font:inherit; color:#16345f; cursor:pointer; }
+    .search-result:hover, .search-result:focus-visible { background:#f0f6ff; outline:0; }
+    .search-result span { font-size:.84rem; font-weight:600; }
+    .search-result small { flex:0 1 auto; max-width:58%; font-size:.7rem; color:#8a98ac; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .search-empty { padding:.8rem .7rem; font-size:.8rem; color:#8494aa; }
+    .top .icon-btn { background:rgba(255,255,255,.16); border-color:rgba(255,255,255,.30); color:#fff; }
+    .top .icon-btn:hover { background:rgba(255,255,255,.26); border-color:rgba(255,255,255,.45); color:#fff; }
+    .top-actions { display:flex; align-items:center; gap:.65rem; }
+    .me { display:flex; align-items:center; gap:.6rem; max-width:250px; padding:.32rem .7rem .32rem .35rem; border-radius:12px; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.24); color:#fff; font:inherit; text-align:left; text-decoration:none; cursor:pointer; transition:background .18s ease, border-color .18s ease; }
+    .me:hover { background:rgba(255,255,255,.22); border-color:rgba(255,255,255,.40); }
+    .me-avatar { width:38px; height:38px; flex:0 0 38px; border-radius:50%; overflow:hidden; display:grid; place-items:center; background:linear-gradient(135deg,#60a5fa,#2563eb); box-shadow:0 0 0 2px rgba(255,255,255,.22), inset 0 0 0 1px rgba(255,255,255,.24); font-size:.78rem; font-weight:800; letter-spacing:.05em; color:#fff; }
+    .me-avatar img { width:100%; height:100%; object-fit:cover; display:block; }
+    .me-text { display:flex; flex-direction:column; min-width:0; line-height:1.25; }
+    .me-text strong { font-size:.84rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .me-text small { font-size:.72rem; color:rgba(255,255,255,.72); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .me-caret { width:15px; height:15px; flex:0 0 15px; margin-left:.15rem; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; opacity:.8; transition:transform .18s ease; }
+    .me[aria-expanded="true"] .me-caret { transform:rotate(180deg); }
+    .profile-menu { position:relative; }
+    .profile-dropdown { position:absolute; right:0; top:calc(100% + 10px); min-width:224px; padding:.4rem; background:#fff; border:1px solid #e2eaf5; border-radius:12px; box-shadow:0 18px 40px rgba(11,30,70,.18); z-index:50; color:#374151; }
+    .profile-dropdown::before { content:""; position:absolute; top:-6px; right:24px; width:12px; height:12px; background:#fff; border-left:1px solid #e2eaf5; border-top:1px solid #e2eaf5; transform:rotate(45deg); }
+    .profile-item { display:flex; align-items:center; gap:.7rem; width:100%; padding:.72rem .82rem; border:0; border-radius:8px; background:none; color:#374151; font:inherit; font-size:.88rem; font-weight:500; text-align:left; text-decoration:none; cursor:pointer; }
+    .profile-item svg { width:18px; height:18px; flex:0 0 18px; fill:none; stroke:#6b7280; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; transition:stroke .15s ease; }
+    .profile-item:hover { background:#f2f7fd; color:#1e3a8a; }
+    .profile-item:hover svg { stroke:#1e3a8a; }
+    .profile-item.danger { color:#b91c1c; }
+    .profile-item.danger svg { stroke:#b91c1c; }
+    .profile-item.danger:hover { background:#fef2f2; color:#991b1b; }
+    .profile-item.danger:hover svg { stroke:#991b1b; }
+    .profile-sep { height:1px; margin:.35rem .5rem; background:#edf2f9; }
+    .bell-wrap { position:relative; }
+    .bell { position:relative; }
+    .bell svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+    .count { position:absolute; top:-6px; right:-6px; background:var(--danger); color:#fff; font-size:.7rem; min-width:20px; height:20px; border-radius:999px; display:grid; place-items:center; font-weight:700; }
+    .notif-panel { position:absolute; right:0; top:50px; width:380px; background:#fff; border:1px solid #e1e9f4; border-radius:14px; box-shadow:0 22px 48px rgba(11,30,70,.18); z-index:30; overflow:hidden; color:var(--text); }
+    .notif-head { display:flex; align-items:center; justify-content:space-between; padding:.9rem 1rem .7rem; }
+    .notif-head strong { font-size:.92rem; letter-spacing:-.01em; }
+    .refresh { display:grid; place-items:center; width:26px; height:26px; border-radius:7px; border:1px solid transparent; background:none; color:#93a1b5; cursor:pointer; transition:background .15s ease, color .15s ease; }
+    .refresh:hover { background:#f1f6fd; color:#3563a8; }
+    .refresh svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+    .notif-tabs { display:flex; gap:.25rem; padding:0 .6rem; border-bottom:1px solid #eef2f8; }
+    .notif-tabs button { position:relative; display:inline-flex; align-items:center; gap:.4rem; padding:.5rem .55rem .62rem; background:none; border:0; font:inherit; font-size:.79rem; font-weight:600; color:#7c8ba1; cursor:pointer; }
+    .notif-tabs button.on { color:#16345f; }
+    .notif-tabs button.on::after { content:""; position:absolute; left:.35rem; right:.35rem; bottom:-1px; height:2px; border-radius:2px; background:#2563eb; }
+    .pill { font-size:.66rem; font-weight:700; min-width:17px; padding:.05rem .32rem; border-radius:999px; background:#eef3fb; color:#5b6f8a; text-align:center; }
+    .notif-body { max-height:360px; overflow:auto; }
+    .notif { display:flex; align-items:flex-start; gap:.65rem; padding:.72rem 1rem; border-bottom:1px solid #f1f5fa; }
+    .notif:last-child { border-bottom:0; }
+    .notif:hover { background:#fafcff; }
+    .notif.unread { background:#f0f6ff; }
+    .notif.unread:hover { background:#e8f1ff; }
+    .dot { width:7px; height:7px; margin-top:.42rem; flex:0 0 7px; border-radius:50%; background:#2563eb; }
+    .dot.overdue { background:#dc2626; }
+    .dot.completed { background:#9aa9bd; }
+    .notif-text { min-width:0; flex:1; }
+    .notif-text strong { display:block; font-size:.82rem; font-weight:600; color:#152b47; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .notif-text small { display:block; margin-top:.1rem; font-size:.73rem; color:#8494aa; }
+    .tag { flex:0 0 auto; font-size:.62rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; padding:.18rem .42rem; border-radius:5px; background:#f1f6fd; color:#4b6c96; }
+    .tag.overdue { background:#fdf0ef; color:#b3261e; }
+    .group-label { margin:0; padding:.55rem 1rem .3rem; font-size:.64rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#93a1b5; background:#fbfcfe; }
+    .notif-empty { padding:1.7rem 1.2rem; text-align:center; font-size:.8rem; line-height:1.55; color:#8494aa; }
+    @media (max-width:900px){ .shell{grid-template-columns:1fr; height:auto; min-height:100vh; overflow:visible;} .sidebar{position:static;height:auto;} .main{padding:0 1rem; height:auto; min-height:100vh; overflow:visible;} .page{overflow:visible; padding-bottom:4rem;} .top{margin:0 -1rem 1.25rem;padding:1rem;flex-wrap:wrap;} .search-wrap{order:3;flex-basis:100%;max-width:none;} .notif-panel{width:min(380px, calc(100vw - 2rem));} }
+    @media (max-width:640px){ .top h2{font-size:1.15rem;} .me{max-width:190px;} .me-text small{display:none;} .top p{display:none;} }
+    @media (max-width:460px){ .me-text{display:none;} .me{padding:.3rem;} }
+  `]
+})
+export class StudentLayoutComponent implements OnInit, OnDestroy {
+  readonly navItems = STUDENT_NAV;
+  currentUrl = signal('');
+  searchQuery = signal('');
+  searchFocused = signal(false);
+  searchResults = computed(() => {
+    const q = this.searchQuery().trim().toLowerCase();
+    if (!q) return [];
+    return this.navItems.filter(item =>
+      item.label.toLowerCase().includes(q) ||
+      item.subtitle.toLowerCase().includes(q) ||
+      item.keywords.some(keyword => keyword.includes(q))
+    );
+  });
+  private sectionSegment = computed(() => {
+    const parts = this.currentUrl().split('?')[0].split('#')[0].split('/').filter(Boolean);
+    return parts[1] || '';
+  });
+  activeSection = computed(() => {
+    const seg = this.sectionSegment();
+    if (seg === 'settings') return 'profile';
+    return this.navItems.some(item => item.path === seg) ? seg : '';
+  });
+  pageTitle = computed(() => {
+    const seg = this.sectionSegment();
+    return this.navItems.find(item => item.path === seg)?.label || 'Dashboard';
+  });
+  showNotifs = signal(false);
+  showProfileMenu = signal(false);
+  newlyRead = signal<Set<string>>(new Set());
+  private inboxUnsub?: () => void;
+  private locallyRead = new Set<string>();
+  /** Task ids whose deadline alert has already been seen (dismissed) for this session. */
+  private dismissedAlerts = new Set<string>();
+  notifTab = signal<'active' | 'history' | 'inbox'>('active');
+  tasks = signal<Task[]>([]);
+  subjects = signal<Subject[]>([]);
+  history = signal<NotificationRecord[]>([]);
+  inbox = signal<InboxItem[]>([]);
+  photoURL = computed(() => this.auth.profile()?.photoURL || '');
+  initials = computed(() => {
+    const parts = (this.auth.profile()?.displayName || 'Student').trim().split(/\s+/).filter(Boolean);
+    const first = parts[0]?.[0] || 'S';
+    const last = parts.length > 1 ? parts[parts.length - 1][0] : '';
+    return (first + last).toUpperCase();
+  });
+  notifications = computed<NotificationItem[]>(() => {
+    const now = new Date();
+    const in48 = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+    const map = new Map(this.subjects().map(s => [s.id, s.name]));
+    const items: NotificationItem[] = [];
+    for (const t of this.tasks().filter(t => !t.completed)) {
+      if (this.dismissedAlerts.has(t.id)) continue;
+      const due = new Date(t.dueDate + 'T23:59:59');
+      const base = { id: t.id, task: t, subjectName: map.get(t.subjectId) || 'Subject', dueDate: t.dueDate };
+      if (due < now) items.push({ ...base, type: 'overdue' });
+      else if (due <= in48) items.push({ ...base, type: 'upcoming' });
+    }
+    return items.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  });
+  unreadInboxCount = computed(() => this.inbox().filter(i => !i.read).length);
+  badgeCount = computed(() => this.notifications().length + this.unreadInboxCount());
+  historyGroups = computed(() => {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const yesterday = today.getTime() - 24 * 60 * 60 * 1000;
+    const groups: { label: string; items: NotificationRecord[] }[] = [];
+    for (const item of this.history()) {
+      const day = new Date(item.createdAt); day.setHours(0, 0, 0, 0);
+      const label = day.getTime() >= today.getTime()
+        ? 'Today'
+        : day.getTime() >= yesterday
+          ? 'Yesterday'
+          : day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      let group = groups.find(g => g.label === label);
+      if (!group) { group = { label, items: [] }; groups.push(group); }
+      group.items.push(item);
+    }
+    return groups;
+  });
+  private routerSub?: Subscription;
+  constructor(public auth: AuthService, private data: DataService, private router: Router, public notice: NoticeService) {}
+  async ngOnInit() {
+    this.currentUrl.set(this.router.url);
+    this.routerSub = this.router.events
+      .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
+      .subscribe(event => {
+        this.currentUrl.set(event.urlAfterRedirects);
+        this.searchQuery.set('');
+        this.searchFocused.set(false);
+        this.showNotifs.set(false);
+        this.showProfileMenu.set(false);
+        this.notice.clear();
+      });
+    const uid = this.auth.profile()?.uid;
+    if (uid) this.setupInboxListener(uid);
+    await this.refresh();
+  }
+  ngOnDestroy() {
+    if (this.inboxUnsub) this.inboxUnsub();
+    if (this.routerSub) this.routerSub.unsubscribe();
+  }
+  @HostListener('document:click')
+  onDocumentClick() { this.searchFocused.set(false); this.showProfileMenu.set(false); }
+  go(path: string) {
+    this.router.navigate(['/student', path]);
+    this.clearSearch();
+  }
+  goFirstResult() {
+    const first = this.searchResults()[0];
+    if (first) this.go(first.path);
+  }
+  clearSearch() {
+    this.searchQuery.set('');
+    this.searchFocused.set(false);
+  }
+  toggleProfileMenu() {
+    this.showProfileMenu.update(v => !v);
+    if (this.showProfileMenu()) this.showNotifs.set(false);
+  }
+  logout() {
+    this.showProfileMenu.set(false);
+    this.auth.logout();
+  }
+  setupInboxListener(uid: string) {
+    if (this.inboxUnsub) this.inboxUnsub();
+    const q = query(collection(db, 'inbox'), where('recipientUid', '==', uid));
+    this.inboxUnsub = onSnapshot(q, (snap) => {
+      const items = snap.docs.map(d => {
+        const it = { id: d.id, ...d.data() } as InboxItem;
+        if (this.locallyRead.has(it.id)) it.read = true;
+        return it;
+      }).sort((a, b) => b.createdAt - a.createdAt);
+      this.inbox.set(items);
+    }, () => { /* ignore */ });
+  }
+  async refresh() {
+    const uid = this.auth.profile()?.uid;
+    if (!uid) return;
+    const [tasks, subjects] = await Promise.all([this.data.getTasks(uid), this.data.getSubjects()]);
+    this.tasks.set(tasks); this.subjects.set(subjects);
+    if (!this.inboxUnsub) this.setupInboxListener(uid);
+    await this.syncHistory(uid);
+  }
+  toggleNotifs() {
+    const next = !this.showNotifs();
+    this.showNotifs.set(next);
+    if (next) {
+      const unreadIds = new Set(this.inbox().filter(i => !i.read).map(i => i.id));
+      this.newlyRead.set(unreadIds);
+      const uid = this.auth.profile()?.uid;
+      if (uid) {
+        this.inbox().forEach(i => this.locallyRead.add(i.id));
+        this.inbox.set(this.inbox().map(i => ({ ...i, read: true })));
+        this.data.markAllInboxRead(uid).catch(() => { /* best effort */ });
+      }
+      // Dismiss active deadline alerts (they clear themselves once the window
+      // passes) so the badge number can be cleared once the user views them.
+      this.notifications().forEach(n => this.dismissedAlerts.add(n.task.id));
+    } else {
+      this.newlyRead.set(new Set());
+    }
+  }
+  openInbox() {
+    this.notifTab.set('inbox');
+    const uid = this.auth.profile()?.uid;
+    if (uid) { this.inbox().forEach(i => this.locallyRead.add(i.id)); this.inbox.set(this.inbox().map(i => ({ ...i, read: true }))); this.data.markAllInboxRead(uid).catch(() => { /* best effort */ }); }
+  }
+  async markInboxRead(id: string) {
+    this.locallyRead.add(id);
+    this.inbox.update(list => list.map(i => i.id === id ? { ...i, read: true } : i));
+    this.newlyRead.update(set => { const n = new Set(set); n.delete(id); return n; });
+    try { await this.data.markInboxRead(id); } catch { /* local read state already applied */ }
+  }
+  /** Clicking a deadline alert dismisses it until a newer one arrives. */
+  dismissAlert(taskId: string) { this.dismissedAlerts.add(taskId); }
+  /** Saves new deadline events so the History tab keeps them after they expire. */
+  private async syncHistory(uid: string) {
+    try {
+      const saved = await this.data.getNotificationHistory(uid);
+      this.history.set(saved);
+      const known = new Set(saved.map(h => h.id));
+      const fresh: NotificationRecord[] = [];
+      for (const n of this.notifications()) {
+        const id = `${n.type}_${n.task.id}`;
+        if (known.has(id)) continue;
+        fresh.push({
+          id, taskId: n.task.id, title: n.task.title, subjectName: n.subjectName,
+          dueDate: n.dueDate, type: n.type, createdAt: Date.now(),
+        });
+      }
+      const subjectName = (id: string) => this.subjects().find(s => s.id === id)?.name || 'Subject';
+      for (const t of this.tasks().filter(t => t.completed)) {
+        const id = `completed_${t.id}`;
+        if (known.has(id)) continue;
+        fresh.push({
+          id, taskId: t.id, title: t.title, subjectName: subjectName(t.subjectId),
+          dueDate: t.dueDate, type: 'completed', createdAt: t.completedAt || Date.now(),
+        });
+      }
+      if (!fresh.length) return;
+      await Promise.all(fresh.map(record => this.data.saveNotification(uid, record)));
+      this.history.update(list => [...fresh, ...list].sort((a, b) => b.createdAt - a.createdAt));
+    } catch {
+      // History is a convenience; the live alerts still work without it.
+    }
+  }
+}

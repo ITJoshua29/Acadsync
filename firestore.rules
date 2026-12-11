@@ -1,0 +1,293 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function userDoc() { return get(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function role() { return hasProfile() ? userDoc().data.role : null; }
+    function isAdmin() { return role() == 'admin'; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // ---------------------------------------------------------------------
+    // Users — identity and role data is immutable after creation.
+    // Integrity: uid/email/role/createdAt can never be rewritten; only an
+    // admin can move a student between pending/approved/suspended.
+    // ---------------------------------------------------------------------
+    match /users/{uid} {
+      // Confidentiality: a profile contains email and moderation data, so
+      // only the owner or an administrator may read it.
+      allow read: if isOwner(uid) || isAdmin();
+
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.email.matches('.+@.+')
+        // Student-ID accounts must register with a Gmail contact address.
+        && (!('studentId' in request.resource.data)
+          || request.resource.data.email.lower().matches('.+@gmail[.]com'))
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 120
+        // Integrity: a self-created profile cannot self-assign the admin role
+        // unless it belongs to the configured administrator account.
+        && (request.resource.data.role == 'student'
+          || (request.resource.data.role == 'admin'
+            && request.auth.token.email.lower() == 'joshuaachas44@gmail.com'))
+        // Students created with an 8-digit Student ID sign in through a private
+        // synthetic address, so the contact Gmail does not have to match the
+        // auth email. The ID itself must match that synthetic address.
+        && (
+          request.resource.data.email.lower() == request.auth.token.email.lower()
+          || (request.resource.data.role == 'student'
+            && request.resource.data.studentId is string
+            && request.resource.data.studentId.matches('^[0-9]{8}$')
+            && request.resource.data.studentId + '@students.acadsync.app' == request.auth.token.email)
+        )
+        && (!('studentId' in request.resource.data) || (
+          request.resource.data.studentId is string
+          && request.resource.data.studentId.matches('^[0-9]{8}$')
+        ))
+        && request.resource.data.createdAt is number
+        && (!('status' in request.resource.data) || request.resource.data.status in ['pending', 'approved', 'suspended'])
+        && (!('semester' in request.resource.data) || request.resource.data.semester in ['1st Semester', '2nd Semester']);
+
+      allow update: if (isAdmin() || isOwner(uid))
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (!('studentId' in resource.data) || request.resource.data.studentId == resource.data.studentId)
+        && (!('studentId' in request.resource.data) || (
+          request.resource.data.studentId is string
+          && request.resource.data.studentId.matches('^[0-9]{8}$')
+        ))
+        && (isAdmin() || request.resource.data.status == resource.data.status)
+        && (!('status' in request.resource.data) || request.resource.data.status in ['pending', 'approved', 'suspended']);
+
+      allow delete: if isAdmin();
+
+      // Saved deadline notification history shown in the bell menu.
+      match /notifications/{nid} {
+        allow read, delete: if isOwner(uid) || isAdmin();
+        allow create, update: if (isOwner(uid) || isAdmin())
+          && request.resource.data.createdAt is number
+          && request.resource.data.title is string;
+      }
+    }
+
+    // ---------------------------------------------------------------------
+    // Admin notifications (new registrations / student comments).
+    // Integrity: only a well-formed record can be created; only admins read.
+    // ---------------------------------------------------------------------
+    match /adminNotifications/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.taskId is string
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 200
+        && request.resource.data.type in ['upcoming', 'overdue', 'completed', 'registration', 'comment']
+        && request.resource.data.createdAt is number
+        && request.resource.data.read is bool;
+      allow update: if isAdmin() && request.resource.data.read is bool;
+    }
+
+    // Course names are public so the registration form can list them before
+    // the student has signed in. Only admins can change them.
+    match /courses/{id} {
+      allow read: if true;
+      allow create: if isAdmin()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 160
+        && request.resource.data.createdAt is number;
+      allow update: if isAdmin()
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /settings/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    match /subjects/{id} {
+      allow read: if hasProfile();
+      allow create: if isAdmin()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 160
+        && request.resource.data.code is string
+        && request.resource.data.code.size() > 0
+        && request.resource.data.code.size() <= 40
+        && request.resource.data.course is string
+        && request.resource.data.yearLevel is string
+        && request.resource.data.createdAt is number;
+      allow update: if isAdmin()
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------------
+    // Tasks / notes / calendar days — owner-scoped, with immutable owner and
+    // creation fields so a document can never be reassigned to another user.
+    // ---------------------------------------------------------------------
+    match /tasks/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.subjectId is string
+        && request.resource.data.subjectId.size() > 0
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 200
+        && request.resource.data.dueDate is string
+        && request.resource.data.dueDate.size() > 0
+        && request.resource.data.dueDate.size() <= 40
+        && request.resource.data.completed is bool
+        && request.resource.data.createdAt is number;
+      allow update: if (isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid))
+        && request.resource.data.studentId == resource.data.studentId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.completed is bool;
+      allow delete: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+    }
+
+    match /notes/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.subjectId is string
+        && request.resource.data.subjectId.size() > 0
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 200
+        && request.resource.data.content is string
+        && request.resource.data.content.size() <= 20000
+        && request.resource.data.moduleTag is string
+        && request.resource.data.moduleTag.size() > 0
+        && request.resource.data.moduleTag.size() <= 120
+        && request.resource.data.createdAt is number
+        && request.resource.data.updatedAt is number;
+      allow update: if (isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid))
+        && request.resource.data.studentId == resource.data.studentId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.title is string
+        && request.resource.data.content is string
+        && request.resource.data.moduleTag is string
+        && request.resource.data.updatedAt is number;
+      allow delete: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+    }
+
+    // Color-coded calendar days saved by each student.
+    match /calendarHighlights/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.date is string
+        && request.resource.data.date.size() == 10
+        && request.resource.data.color is string
+        && request.resource.data.color.size() > 0
+        && request.resource.data.color.size() <= 40
+        && request.resource.data.updatedAt is number;
+      allow update: if (isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid))
+        && request.resource.data.studentId == resource.data.studentId
+        && request.resource.data.date == resource.data.date
+        && request.resource.data.color is string
+        && request.resource.data.updatedAt is number;
+      allow delete: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+    }
+
+    // ---------------------------------------------------------------------
+    // Announcements — admin-authored. Integrity: author and creation time are
+    // pinned; title/content must be present.
+    // ---------------------------------------------------------------------
+    match /announcements/{id} {
+      allow read: if signedIn();
+      allow create: if isAdmin()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.authorRole == 'admin'
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 200
+        && request.resource.data.content is string
+        && request.resource.data.content.size() > 0
+        && request.resource.data.content.size() <= 20000
+        && request.resource.data.createdAt is number;
+      allow update: if isAdmin()
+        && request.resource.data.authorId == resource.data.authorId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.title is string
+        && request.resource.data.content is string;
+      allow delete: if isAdmin();
+    }
+
+    // Announcement comments: signed-in users create their own; owner or admin
+    // edits/deletes. Author and target announcement are immutable.
+    match /announcementComments/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.announcementId is string
+        && request.resource.data.announcementId.size() > 0
+        && request.resource.data.content is string
+        && request.resource.data.content.size() > 0
+        && request.resource.data.content.size() <= 5000
+        && request.resource.data.createdAt is number;
+      allow update: if (isAdmin() || (signedIn() && resource.data.authorId == request.auth.uid))
+        && request.resource.data.authorId == resource.data.authorId
+        && request.resource.data.announcementId == resource.data.announcementId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.content is string
+        && request.resource.data.content.size() > 0;
+      allow delete: if isAdmin() || (signedIn() && resource.data.authorId == request.auth.uid);
+    }
+
+    // Per-user inbox notifications. Only admins create them; the recipient may
+    // only mark them read (recipient + creation fields are immutable).
+    match /inbox/{id} {
+      allow read: if signedIn() && resource.data.recipientUid == request.auth.uid;
+      allow create: if isAdmin()
+        && request.resource.data.recipientUid is string
+        && request.resource.data.recipientUid.size() > 0
+        && request.resource.data.type in ['announcement', 'comment', 'general']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 200
+        && request.resource.data.read is bool
+        && request.resource.data.createdAt is number;
+      allow update: if signedIn()
+        && resource.data.recipientUid == request.auth.uid
+        && request.resource.data.recipientUid == resource.data.recipientUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.read is bool;
+      allow delete: if isAdmin() || (signedIn() && resource.data.recipientUid == request.auth.uid);
+    }
+
+    // Study buddy board: every member can browse requests, but only the author
+    // (or an admin) can edit, close, or delete their own post.
+    match /studyPosts/{id} {
+      allow read: if hasProfile();
+      allow create: if signedIn()
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.studentName is string
+        && request.resource.data.subjectName is string
+        && request.resource.data.topic is string
+        && request.resource.data.topic.size() > 0
+        && request.resource.data.topic.size() <= 200
+        && request.resource.data.mode in ['online', 'face-to-face', 'either']
+        && request.resource.data.status in ['open', 'closed']
+        && request.resource.data.createdAt is number;
+      allow update: if (isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid))
+        && request.resource.data.studentId == resource.data.studentId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.mode in ['online', 'face-to-face', 'either']
+        && request.resource.data.status in ['open', 'closed'];
+      allow delete: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+    }
+  }
+}

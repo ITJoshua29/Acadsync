@@ -1,0 +1,20 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+
+    // Profile photos are shown in the student directory / study board, so any
+    // signed-in member may view them. Only the owner may upload, and only an
+    // image under 2 MB so the bucket cannot be used to store other files.
+    match /profiles/{uid}/{allPaths=**} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Every other path is denied so unused folders cannot be written to at all.
+  }
+}
