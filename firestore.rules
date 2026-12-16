@@ -33,7 +33,7 @@ service cloud.firestore {
         // unless it belongs to the configured administrator account.
         && (request.resource.data.role == 'student'
           || (request.resource.data.role == 'admin'
-            && request.auth.token.email.lower() == 'joshuaachas44@gmail.com'))
+            && request.auth.token.email.lower() == 'joshuaachas44@gmail.com' || request.auth.token.email.lower() == 'acadsync@admin.edu.ph'))
         // Students created with an 8-digit Student ID sign in through a private
         // synthetic address, so the contact Gmail does not have to match the
         // auth email. The ID itself must match that synthetic address.

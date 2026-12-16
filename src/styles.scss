@@ -20,6 +20,8 @@
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; min-height: 100%; }
+html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 body {
   font-family: Inter, "Segoe UI", Arial, sans-serif;
   background:
@@ -67,13 +69,26 @@ table { width: 100%; border-collapse: collapse; }
 th, td { padding: .85rem .75rem; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: #3b5b85; background: linear-gradient(180deg, #f3f8ff, #eaf2ff); }
 .empty { padding: 2rem; text-align: center; color: var(--muted); border: 1px dashed #b9cdec; border-radius: 14px; background: linear-gradient(180deg, #fbfdff, #f2f8ff); }
-.modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; padding: 1.25rem; z-index: 1000; }
-.modal { width: min(680px, 100%); background: #fff; border-radius: 20px; border: 1px solid var(--line); box-shadow: 0 25px 60px rgba(15,23,42,.2); max-height: calc(100vh - 2rem); overflow: auto; }
-.modal-header { padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
-.modal-body { padding: 1.5rem; }
-.modal-footer { padding: 0 1.5rem 1.5rem; display: flex; gap: .75rem; justify-content: flex-end; }
-.icon-btn { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: #1e3a5f; display: inline-flex; align-items: center; justify-content: center; transition: all .2s ease; }
-.icon-btn:hover { border-color: #93c5fd; background: #eff6ff; color: var(--primary-dark); }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, .46); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; padding: 1.25rem; z-index: 1000; animation: dialog-overlay .16s ease; }
+.modal { width: min(680px, 100%); background: #fff; border-radius: 12px; border: 1px solid #dbe3ee; box-shadow: 0 24px 56px -16px rgba(15,23,42,.32); max-height: calc(100vh - 2rem); overflow: auto; animation: dialog-in .18s ease-out; }
+.modal-header { padding: 1.1rem 1.35rem; border-bottom: 1px solid #e8eef5; display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
+.modal-header h3 { margin: 0; font-size: 1.02rem; font-weight: 650; letter-spacing: -.012em; color: #15283f; }
+.modal-body { padding: 1.15rem 1.35rem; }
+.modal-footer { padding: .9rem 1.35rem; border-top: 1px solid #e8eef5; background: #fafbfd; display: flex; gap: .6rem; justify-content: flex-end; border-radius: 0 0 12px 12px; }
+.modal .btn { padding: .6rem 1rem; border-radius: 8px; font-size: .84rem; font-weight: 600; }
+.modal .btn-primary { background: #2563eb; box-shadow: none; }
+.modal .btn-primary:hover:not(:disabled) { background: #1d4ed8; box-shadow: none; }
+.modal.modal-confirm { width: min(420px, 100%); }
+.success-body { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 24px 24px 4px; }
+.success-ico { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: #ecfdf3; color: #15803d; }
+.success-ico svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.success-body h3 { margin: 6px 0 0; font-size: 1rem; font-weight: 650; letter-spacing: -.012em; color: #15283f; }
+.success-body p { margin: 0; font-size: .84rem; line-height: 1.5; color: #64748b; }
+.modal-footer.center { justify-content: center; }
+.icon-btn { width: 32px; height: 32px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: #7b8ba0; display: inline-flex; align-items: center; justify-content: center; transition: background .15s ease, color .15s ease; }
+.icon-btn:hover { background: #f1f5f9; border-color: transparent; color: #334155; }
+@keyframes dialog-overlay { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .error { color: var(--danger); font-size: .9rem; }
 .success { color: var(--success); font-size: .9rem; }
 

@@ -10,9 +10,18 @@ export const environment = {
     appId: 'YOUR_WEB_APP_ID', // Replace with Web app appId (1:...:web:...) from Firebase Console
   },
   demo: {
-    adminEmail: 'joshuaachas44@gmail.com',
-    adminPassword: 'Joshua29',
+    adminEmail: 'acadsync@admin.edu.ph',
+    adminPassword: 'Acadsync2026',
     studentEmail: 'student@studybuddy.demo',
     studentPassword: 'DemoStudent123!',
+  },
+  // EmailJS sends the generated Student ID to the student's Gmail from the
+  // browser, so no paid server is required. Create a free account at
+  // https://www.emailjs.com, connect a Gmail service, and add a template whose
+  // "To Email" field is {{to_email}}. Then paste the three IDs below.
+  emailjs: {
+    serviceId: 'service_08bshkj',
+    templateId: 'template_1w97w1m',
+    publicKey: 'wFqKucUT8HH0P_NTh',
   },
 };

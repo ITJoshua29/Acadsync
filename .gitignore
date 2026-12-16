@@ -47,3 +47,4 @@ Thumbs.db
 *-firebase-adminsdk-*.json
 *service-account*.json
 firebase-adminsdk*.json
+serviceAccountKey*.json

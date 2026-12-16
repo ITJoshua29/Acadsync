@@ -1,0 +1,143 @@
+ACADSYNC - STUDENT AND ADMIN ID EMAIL SETUP (EmailJS)
+=====================================================
+
+WHAT THIS DOES
+--------------
+When a student creates an account, AcadSync generates the Student ID
+automatically. The student never types an ID. The system then emails the
+generated ID to the Gmail address the student entered.
+
+The email is sent through EmailJS, a browser-based email service. It does
+not need the Blaze plan and does not need Cloud Functions.
+
+The same setup also emails the administrator's 10-digit Admin ID when an
+administrator uses the "Forgot Admin ID?" link on the admin sign-in
+screen. The Admin ID is the number shown as "Admin ID" in Admin Settings.
+
+Until EmailJS is configured, the student ID cannot be delivered by email.
+Registration still creates the account, but the student is asked to
+contact the administrator. The administrator can read the Student ID
+from the Student Directory.
+
+ONE-TIME SETUP
+--------------
+1. Go to https://www.emailjs.com and create a free account.
+   The free plan allows 200 emails per month.
+
+2. Open Email Services, click Add New Service, and choose Gmail.
+   Connect the Gmail account that should send the emails.
+   Copy the Service ID (for example: service_abc1234).
+
+3. Open Email Templates, click Create New Template, and copy the
+   Template ID (for example: template_xyz9876).
+
+4. In the template, set the "To Email" field to:
+   {{to_email}}
+
+   Set the "Subject" field to:
+   Your AcadSync Student ID
+
+   Use this as the email body (edit the wording if you like):
+
+   Hi {{to_name}},
+
+   Your AcadSync account is ready.
+
+   Account type: {{account_type}}
+   {{id_label}}: {{student_id}}
+   Course: {{course}}
+   Year Level: {{year_level}}
+   Section: {{section}}
+
+   Sign in at {{login_url}}. Students use their Student ID and password.
+   Administrators use their email and password.
+
+   Keep this ID private.
+
+   Thank you,
+   {{app_name}}
+
+   If your template already says "Student ID: {{student_id}}", change the
+   label to "{{id_label}}: {{student_id}}". The same template then shows
+   "Student ID" for students and "Admin ID" for administrators.
+
+5. Open Account, then General, and copy the Public Key.
+
+6. Open these two files and paste the three values into the `emailjs`
+   block:
+   src/environments/environment.ts
+   src/environments/environment.prod.ts
+
+   Example:
+   emailjs: {
+     serviceId: 'service_abc1234',
+     templateId: 'template_xyz9876',
+     publicKey: 'AbCdEfGhIjKlMnOp',
+   },
+
+7. Rebuild the app with: npm run build
+
+VARIABLES YOU CAN USE IN THE EMAILJS TEMPLATE
+---------------------------------------------
+{{to_email}}      The student's Gmail address.
+{{to_name}}       The student's full name.
+{{student_name}}  Same as to_name.
+{{student_id}}    The generated 10-digit Student ID. When the email is
+                  sent to an administrator, this holds the 10-digit
+                  Admin ID so older templates still print the ID.
+{{admin_id}}      The administrator's 10-digit Admin ID.
+{{admin_name}}    The administrator's display name.
+{{id_label}}      "Student ID" or "Admin ID", depending on the account.
+{{account_type}}  "Student" or "Administrator".
+{{course}}        The student's course.
+{{year_level}}    The student's year level.
+{{section}}       The student's section.
+{{app_name}}      Always "AcadSync".
+{{login_url}}     The site address.
+
+WHAT THE STUDENT SEES
+---------------------
+After tapping Create account, the student is returned to the login page.
+If the email was sent, the screen says the Student ID was emailed to
+their Gmail address. The Student ID itself is never shown on this
+screen, so the student must open their inbox to get it.
+
+If the email could not be sent, the screen tells the student to contact
+the administrator. The administrator can read the Student ID from the
+Student Directory.
+
+The same email template powers the "Forgot Student ID?" link on the
+sign-in screen. A student enters the Gmail used at registration, and the
+Student ID is emailed to that address. The ID is not displayed in the
+app.
+
+The admin sign-in screen has a "Forgot Admin ID?" link. The administrator
+enters the email used to sign in, and the 10-digit Admin ID is emailed to
+that address. It is never shown on the screen. The Admin ID is the number
+labelled "Admin ID" in Admin Settings. It is not a password; signing in
+still uses the administrator email and password.
+
+The administrator lookup is stored in the adminLookups collection. The
+document ID is a SHA-256 hash of the administrator email, the collection
+cannot be listed, and only an administrator can write their own record.
+The record is written automatically when an administrator signs in, so an
+administrator who has never signed in since this feature was added may
+not have a record yet.
+
+The account is active immediately. The student can sign in as soon as
+they have the Student ID from their email and the password they chose.
+
+IMPORTANT NOTES
+---------------
+- The Student ID is 10 digits: the current year plus six random digits.
+  Example: 2026123456.
+- The Admin ID is 10 digits and is derived from the administrator's
+  account UID. It is an identifier, not a password.
+- If a generated ID is already taken, the system silently generates
+  another one.
+- A failed email never blocks registration. The on-screen ID is the
+  fallback.
+- EmailJS keys are public browser keys. They are safe to include in the
+  frontend, but you can restrict the allowed origins in the EmailJS
+  account settings.
+- Old accounts that use an 8-digit Student ID can still sign in.

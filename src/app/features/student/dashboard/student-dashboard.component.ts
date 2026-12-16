@@ -1,9 +1,9 @@
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { DataService } from '../../../core/services/data.service';
-import { Note, SEMESTERS, Semester, Subject, Task, YEAR_LEVELS } from '../../../core/models';
+import { Note, Subject, Task, isApprovedEnrollment } from '../../../core/models';
 
 interface CalendarDay {
   date: string;
@@ -11,242 +11,350 @@ interface CalendarDay {
   inMonth: boolean;
   isToday: boolean;
   color: string;
+  category: string;
 }
+
+interface CalendarCategory {
+  color: string;
+  label: string;
+}
+
+const CALENDAR_CATEGORIES: CalendarCategory[] = [
+  { color: '#0369a1', label: 'Assignments' },
+  { color: '#047857', label: 'Study Sessions' },
+  { color: '#b45309', label: 'Quizzes & Exams' },
+  { color: '#be123c', label: 'Important Deadlines' },
+  { color: '#6d28d9', label: 'Projects & Presentations' },
+  { color: '#475569', label: 'Academic Events' },
+];
 
 @Component({
   selector: 'app-student-dashboard',
   standalone: true,
   imports: [CommonModule, RouterLink],
   template: `
-  <section class="summary" aria-label="Workspace overview">
-    <div class="metric">
-      <div class="metric-top">
-        <span class="metric-label">Matched subjects</span>
-        <span class="metric-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-        </span>
-      </div>
-      <strong class="metric-value">{{subjects().length}}</strong>
-      <span class="metric-hint">in your curriculum</span>
-    </div>
-    <div class="metric">
-      <div class="metric-top">
-        <span class="metric-label">Open tasks</span>
-        <span class="metric-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-        </span>
-      </div>
-      <strong class="metric-value">{{openTasks()}}</strong>
-      <span class="metric-hint">waiting on you</span>
-    </div>
-    <div class="metric" [class.alert]="overdueCount() > 0">
-      <div class="metric-top">
-        <span class="metric-label">Overdue</span>
-        <span class="metric-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-        </span>
-      </div>
-      <strong class="metric-value">{{overdueCount()}}</strong>
-      <span class="metric-hint">{{overdueCount() > 0 ? 'past the deadline' : 'nothing late'}}</span>
-    </div>
-    <div class="metric">
-      <div class="metric-top">
-        <span class="metric-label">Notes</span>
-        <span class="metric-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
-        </span>
-      </div>
-      <strong class="metric-value">{{termNotes().length}}</strong>
-      <span class="metric-hint">saved by subject</span>
-    </div>
-  </section>
-
-  <div class="grid-main">
-    <section class="card panel">
-      <div class="panel-head row">
-        <div><h3>Course-Matched Enrollment</h3><p class="muted">{{auth.studentProfile()?.course}} • {{auth.studentProfile()?.yearLevel}} • {{auth.studentProfile()?.semester || '1st Semester'}}</p></div>
-        <a class="count-pill link" routerLink="/student/tasks">Open My Tasks</a>
-      </div>
-      <div class="term-controls">
-        <label class="term-select">
-          <span>Year level</span>
-          <select [value]="currentYear()" (change)="onYearChange($event)" [disabled]="switching()">
-            <option *ngFor="let y of years" [value]="y">{{y}}</option>
-          </select>
-        </label>
-        <div class="sem-tabs" role="group" aria-label="Semester">
-          <button type="button" class="sem-tab" *ngFor="let s of semesters" [class.on]="currentSemester()===s" [disabled]="switching()" (click)="changeSemester(s)">{{s}}</button>
-        </div>
-      </div>
-      <p class="form-error" *ngIf="termError()">{{termError()}}</p>
-      <div class="subjects" *ngIf="subjects().length; else noSub">
-        <button class="subject-chip" *ngFor="let s of subjects()" (click)="openSubjectTasks(s.id)" [title]="'Open tasks for ' + s.code + ' — ' + s.name">
-          <span class="chip-code">{{s.code}}</span>
-          <span class="chip-name">{{s.name}}</span>
-        </button>
-      </div>
-      <ng-template #noSub><div class="empty">No subjects are mapped to your course and year level yet. Ask an admin to add them in Subjects & Curriculum.</div></ng-template>
-    </section>
-
-    <section class="card panel">
-      <div class="panel-head"><div><h3>Progress Analytics</h3></div></div>
-      <div class="analytics" *ngIf="subjects().length; else noAnalytics">
-        <div class="donut-wrap">
-          <svg viewBox="0 0 120 120" class="donut">
-            <circle cx="60" cy="60" r="46" class="donut-bg"/>
-            <circle cx="60" cy="60" r="46" class="donut-fg" [attr.stroke]="progressColor(overallPct())" [attr.stroke-dashoffset]="donutOffset()"/>
-            <text x="60" y="58" text-anchor="middle" class="donut-text">{{overallPct()}}%</text>
-            <text x="60" y="72" text-anchor="middle" class="donut-sub">Overall</text>
-          </svg>
-        </div>
-        <div class="bars">
-          <div class="bar" *ngFor="let p of subjectProgress()">
-            <div class="bar-top"><span>{{p.code}}</span><span>{{p.pct}}% ({{p.done}}/{{p.total}})</span></div>
-            <div class="track"><div class="fill" [style.width.%]="p.pct" [style.background]="progressColor(p.pct)"></div></div>
-          </div>
-        </div>
-      </div>
-      <ng-template #noAnalytics><div class="empty">Progress analytics appear when subjects and tasks are available.</div></ng-template>
-    </section>
-  </div>
-
-  <div class="grid-calendar">
-    <section class="card panel calendar-panel">
-      <div class="panel-head row cal-head">
-        <div><h3>Calendar</h3></div>
-        <div class="cal-nav">
-          <button class="cal-nav-btn" type="button" (click)="prevMonth()" aria-label="Previous month">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
-          </button>
-          <button class="cal-month" type="button" (click)="goToday()" title="Back to today">{{monthLabel()}}</button>
-          <button class="cal-nav-btn" type="button" (click)="nextMonth()" aria-label="Next month">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <div class="cal-weekdays" aria-hidden="true">
-        <span *ngFor="let w of weekdays">{{w}}</span>
-      </div>
-      <div class="cal-grid" aria-label="Calendar">
-        <button
-          *ngFor="let d of calendarDays()"
-          type="button"
-          class="cal-day"
-          [class.out]="!d.inMonth"
-          [class.today]="d.isToday"
-          [class.marked]="!!d.color"
-          [style.background]="d.color || null"
-          [style.color]="d.color ? '#ffffff' : null"
-          (click)="toggleDay(d)"
-          [attr.aria-label]="d.date + (d.color ? ' highlighted' : '')">
-          {{d.day}}
-        </button>
-      </div>
-
-      <div class="cal-foot">
-        <div class="palette" role="group" aria-label="Highlight color">
-          <span class="palette-label">Highlight</span>
-          <button
-            *ngFor="let c of colors"
-            type="button"
-            class="swatch"
-            [class.on]="selectedColor() === c"
-            [style.background]="c"
-            (click)="selectedColor.set(c)"
-            [attr.aria-label]="'Select highlight color ' + c"
-            [title]="'Use ' + c"></button>
-        </div>
-        <p class="form-error" *ngIf="calendarError()">{{calendarError()}}</p>
-      </div>
-    </section>
-
-    <section class="card panel notes-panel">
-      <div class="panel-head row">
-        <div><h3>Recent notes</h3></div>
-        <a class="count-pill link" routerLink="/student/notes">View all</a>
-      </div>
-      <div class="note-list" *ngIf="recentNotes().length; else noNotes">
-        <a class="note-row" *ngFor="let n of recentNotes()" [routerLink]="['/student/notes', n.id]">
-          <span class="note-subject">{{subjectName(n.subjectId)}}</span>
-          <strong class="note-title">{{n.title}}</strong>
-          <svg class="note-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+  <div class="dash">
+    <section class="dash-hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Student Dashboard</p>
+        <h1>Welcome back{{firstName() ? ', ' + firstName() : ''}}</h1>
+        <p class="hero-sub">Track your enrolled subjects, deadlines, and notes for the semester.</p>
+        <a class="hero-btn" routerLink="/student/subjects">
+          Manage subjects
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
         </a>
       </div>
-      <ng-template #noNotes><div class="empty">No notes yet. <a routerLink="/student/notes">Create your first note</a>.</div></ng-template>
+      <div class="hero-side">
+        <span class="hero-stat"><strong>{{overallPct()}}%</strong><span>completed</span></span>
+        <span class="hero-stat"><strong>{{pendingTasks()}}</strong><span>pending</span></span>
+      </div>
     </section>
+
+    <section class="stats" aria-label="Workspace overview">
+      <article class="stat-card total">
+        <span class="stat-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        </span>
+        <div class="stat-body">
+          <span class="stat-label">Subjects</span>
+          <strong class="stat-value">{{subjects().length}}</strong>
+          <span class="stat-hint">Enrolled this semester</span>
+        </div>
+      </article>
+      <article class="stat-card done">
+        <span class="stat-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        </span>
+        <div class="stat-body">
+          <span class="stat-label">Completed tasks</span>
+          <strong class="stat-value">{{completedTasks()}}</strong>
+          <span class="stat-hint">Tasks marked done</span>
+        </div>
+      </article>
+      <article class="stat-card pending">
+        <span class="stat-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        </span>
+        <div class="stat-body">
+          <span class="stat-label">Pending tasks</span>
+          <strong class="stat-value">{{pendingTasks()}}</strong>
+          <span class="stat-hint">Still to accomplish</span>
+        </div>
+      </article>
+      <article class="stat-card overdue" [class.has-overdue]="overdueCount() > 0">
+        <span class="stat-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5"/><path d="M12 17h.01"/></svg>
+        </span>
+        <div class="stat-body">
+          <span class="stat-label">Overdue</span>
+          <strong class="stat-value">{{overdueCount()}}</strong>
+          <span class="stat-hint">Past due dates</span>
+        </div>
+      </article>
+    </section>
+
+    <div class="grid-main">
+      <section class="card panel">
+        <header class="panel-head">
+          <span class="panel-icon blue" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 20V9"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>
+          </span>
+          <div class="panel-copy">
+            <h3>Progress Analytics</h3>
+            <p>Based on the subjects you are enrolled in.</p>
+          </div>
+          <a class="count-pill link" routerLink="/student/subjects">Manage Subjects</a>
+        </header>
+        <div class="analytics" *ngIf="subjects().length; else noAnalytics">
+          <aside class="overall-card">
+            <p class="overall-eyebrow">This semester</p>
+            <strong class="overall-pct">{{overallPct()}}<small>%</small></strong>
+            <span class="overall-label">Overall completion</span>
+            <div class="overall-track"><div class="overall-fill" [style.width.%]="overallPct()"></div></div>
+            <div class="overall-stats">
+              <div><strong>{{completedTasks()}}</strong><span>Done</span></div>
+              <div><strong>{{pendingTasks()}}</strong><span>Pending</span></div>
+              <div><strong>{{subjects().length}}</strong><span>Subjects</span></div>
+            </div>
+          </aside>
+          <div class="subject-grid">
+            <article class="sp-card" *ngFor="let p of subjectProgress()" [class.complete]="p.pct === 100" [class.idle]="!p.total">
+              <div class="sp-top">
+                <span class="sp-code">{{p.code}}</span>
+                <span class="sp-pct" [style.color]="p.total ? progressColor(p.pct) : '#94a3b8'">{{p.pct}}%</span>
+              </div>
+              <div class="sp-track"><div class="sp-fill" [style.width.%]="p.pct" [style.background]="progressColor(p.pct)"></div></div>
+              <div class="sp-foot">
+                <span>{{p.total ? p.done + ' of ' + p.total + ' done' : 'No tasks yet'}}</span>
+                <span class="sp-badge">{{p.total ? (p.pct === 100 ? 'Complete' : 'In progress') : 'Idle'}}</span>
+              </div>
+            </article>
+          </div>
+        </div>
+        <ng-template #noAnalytics>
+          <div class="empty">You have no enrolled subjects yet. Choose them on the <a routerLink="/student/subjects">Subjects page</a> to see your progress.</div>
+        </ng-template>
+      </section>
+    </div>
+
+    <div class="grid-calendar">
+      <section class="card panel calendar-panel">
+        <header class="panel-head cal-head">
+          <span class="panel-icon blue" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="15" rx="2.4"/><path d="M8 4.5v-1"/><path d="M16 4.5v-1"/><path d="M4 9.5h16"/></svg>
+          </span>
+          <div class="panel-copy">
+            <h3>Calendar</h3>
+            <p>Color-code your academic dates by category.</p>
+          </div>
+          <div class="cal-nav">
+            <button class="cal-nav-btn" type="button" (click)="prevMonth()" aria-label="Previous month">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+            </button>
+            <button class="cal-month" type="button" (click)="goToday()" title="Back to today">{{monthLabel()}}</button>
+            <button class="cal-nav-btn" type="button" (click)="nextMonth()" aria-label="Next month">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="cal-weekdays" aria-hidden="true">
+          <span *ngFor="let w of weekdays">{{w}}</span>
+        </div>
+        <div class="cal-grid" aria-label="Calendar">
+          <button
+            *ngFor="let d of calendarDays()"
+            type="button"
+            class="cal-day"
+            [class.out]="!d.inMonth"
+            [class.today]="d.isToday"
+            [class.marked]="!!d.color"
+            [style.background]="d.color || null"
+            [style.color]="d.color ? '#ffffff' : null"
+            (click)="toggleDay(d)"
+            [attr.title]="d.category || null"
+            [attr.aria-label]="d.date + (d.category ? ', ' + d.category : '')">
+            {{d.day}}
+          </button>
+        </div>
+
+        <div class="cal-foot">
+          <div class="legend-head">
+            <span class="legend-title">Highlight a date</span>
+            <span class="legend-hint">Pick a category, then tap a date</span>
+          </div>
+          <div class="legend" role="group" aria-label="Highlight categories">
+            <button
+              *ngFor="let item of legend"
+              type="button"
+              class="legend-item"
+              [class.on]="selectedColor() === item.color"
+              (click)="selectedColor.set(item.color)"
+              [attr.aria-pressed]="selectedColor() === item.color"
+              [attr.aria-label]="'Highlight dates as ' + item.label"
+              [title]="item.label">
+              <span class="dot" [style.background]="item.color" aria-hidden="true"></span>
+              <span class="label">{{item.label}}</span>
+            </button>
+          </div>
+          <p class="form-error" *ngIf="calendarError()">{{calendarError()}}</p>
+        </div>
+      </section>
+
+      <section class="card panel notes-panel">
+        <header class="panel-head">
+          <span class="panel-icon emerald" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>
+          </span>
+          <div class="panel-copy">
+            <h3>Recent notes</h3>
+            <p>Your latest reviewers and class notes.</p>
+          </div>
+          <a class="count-pill link" routerLink="/student/notes">View all</a>
+        </header>
+        <div class="note-list" *ngIf="recentNotes().length; else noNotes">
+          <a class="note-row" *ngFor="let n of recentNotes()" [routerLink]="['/student/notes', n.id]">
+            <span class="note-subject">{{subjectName(n.subjectId)}}</span>
+            <strong class="note-title">{{n.title}}</strong>
+            <svg class="note-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </a>
+        </div>
+        <ng-template #noNotes><div class="empty">No notes yet. <a routerLink="/student/notes">Create your first note</a>.</div></ng-template>
+      </section>
+    </div>
   </div>
   `,
   styles: [`
-    .summary { display:grid; grid-template-columns:repeat(4,1fr); margin-bottom:1rem; background:linear-gradient(180deg,#ffffff,#f9fbff); border:1px solid #e3ebf6; border-radius:16px; overflow:hidden; box-shadow:0 1px 2px rgba(15,23,42,.03); }
-    .metric { position:relative; display:flex; flex-direction:column; padding:.9rem 1.25rem 1rem 1.55rem; border-left:1px solid #eef3f9; transition:background .15s ease; }
-    .metric:first-child { border-left:0; }
-    .metric::before { content:""; position:absolute; left:.65rem; top:1.05rem; bottom:1.05rem; width:3px; border-radius:99px; background:linear-gradient(180deg,#2563eb,#60a5fa); }
-    .metric.alert::before { background:linear-gradient(180deg,#dc2626,#f87171); }
-    .metric:hover { background:rgba(37,99,235,.025); }
-    .metric-top { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
-    .metric-icon { width:28px; height:28px; flex:0 0 28px; border-radius:8px; display:grid; place-items:center; background:#edf3fe; color:#3563a8; }
-    .metric:nth-child(2) .metric-icon { background:#ecfaf5; color:#0f766e; }
-    .metric:nth-child(3) .metric-icon { background:#fff7ea; color:#b45309; }
-    .metric:nth-child(4) .metric-icon { background:#f3f2fe; color:#5b21b6; }
-    .metric-icon svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
-    .metric-label { font-size:.73rem; font-weight:600; color:#64748b; line-height:1.3; }
-    .metric-value { margin-top:.45rem; font-size:1.7rem; font-weight:700; line-height:1.15; color:#0f2748; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
-    .metric-hint { margin-top:.15rem; font-size:.72rem; color:#7d8da3; }
-    .metric.alert .metric-icon { background:#fef2f2; color:#c0392b; }
-    .metric.alert .metric-value { color:#b91c1c; }
-    .metric.alert .metric-hint { color:#b07a76; }
-    .grid-main { display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-bottom:1rem; }
-    .panel { padding:1.25rem; } .panel-head{margin-bottom:1rem;} .panel-head h3{margin:0;font-size:1.15rem;} .panel-head p{margin:.3rem 0 0;font-size:.9rem;}
-    .panel-head.row { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; }
-    .count-pill { flex:0 0 auto; padding:.22rem .5rem; border-radius:6px; background:#f1f6fd; color:#5b708c; font-size:.7rem; font-weight:600; white-space:nowrap; }
+    :host { display:block; }
+    .dash { display:flex; flex-direction:column; gap:1.1rem; }
+
+    /* Hero */
+    .dash-hero { position:relative; overflow:hidden; display:flex; justify-content:space-between; align-items:center; gap:1.5rem; padding:1.6rem 1.75rem; border-radius:18px; color:#fff; background:linear-gradient(135deg,#0f2a6b,#1d4ed8 55%,#2563eb); box-shadow:0 18px 42px rgba(15,42,107,.24); }
+    .dash-hero::after { content:""; position:absolute; width:260px; height:260px; right:-70px; top:-120px; border-radius:50%; background:radial-gradient(circle,rgba(255,255,255,.18),transparent 70%); pointer-events:none; }
+    .dash-hero::before { content:""; position:absolute; width:200px; height:200px; left:-70px; bottom:-130px; border-radius:50%; background:radial-gradient(circle,rgba(255,255,255,.1),transparent 70%); pointer-events:none; }
+    .hero-copy { position:relative; z-index:1; min-width:0; }
+    .eyebrow { margin:0 0 .3rem; font-size:.62rem; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:rgba(219,234,254,.85); }
+    .hero-copy h1 { margin:0 0 .35rem; font-size:1.65rem; letter-spacing:-.03em; color:#fff; }
+    .hero-sub { margin:0; max-width:46ch; font-size:.84rem; line-height:1.5; color:rgba(219,234,254,.82); }
+    .hero-btn { display:inline-flex; align-items:center; gap:.45rem; margin-top:1rem; padding:.58rem .95rem; border-radius:10px; background:#fff; color:#1d4ed8; font-size:.8rem; font-weight:700; text-decoration:none; box-shadow:0 6px 16px rgba(5,20,60,.18); transition:transform .15s ease, box-shadow .15s ease; }
+    .hero-btn:hover { transform:translateY(-1px); box-shadow:0 10px 22px rgba(5,20,60,.24); }
+    .hero-btn svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+    .hero-side { position:relative; z-index:1; display:flex; gap:.7rem; flex:0 0 auto; }
+    .hero-stat { display:flex; flex-direction:column; gap:.05rem; padding:.7rem 1rem; border-radius:12px; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.22); min-width:92px; }
+    .hero-stat strong { font-size:1.5rem; font-weight:900; letter-spacing:-.03em; line-height:1.1; }
+    .hero-stat span { font-size:.62rem; font-weight:700; letter-spacing:.09em; text-transform:uppercase; color:rgba(219,234,254,.8); }
+
+    /* Stats */
+    .stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1rem; }
+    .stat-card { position:relative; overflow:hidden; display:flex; align-items:center; gap:1rem; padding:1.15rem 1.25rem; border-radius:16px; border:1px solid #e2ebf7; background:#fff; box-shadow:var(--shadow); transition:transform .2s ease, box-shadow .2s ease; }
+    .stat-card:hover { transform:translateY(-2px); box-shadow:var(--shadow-lg); }
+    .stat-card::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:#2563eb; }
+    .stat-card.done::before { background:#059669; }
+    .stat-card.pending::before { background:#d97706; }
+    .stat-card.overdue::before { background:#dc2626; }
+    .stat-ico { width:48px; height:48px; flex:0 0 48px; display:grid; place-items:center; border-radius:14px; background:#eff6ff; color:#2563eb; }
+    .stat-card.done .stat-ico { background:#ecfdf5; color:#059669; }
+    .stat-card.pending .stat-ico { background:#fffbeb; color:#d97706; }
+    .stat-card.overdue .stat-ico { background:#fef2f2; color:#dc2626; }
+    .stat-ico svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+    .stat-body { display:flex; flex-direction:column; gap:.08rem; min-width:0; }
+    .stat-label { font-size:.78rem; font-weight:700; letter-spacing:.02em; color:#64748b; }
+    .stat-value { font-family:var(--font-display); font-size:2rem; line-height:1.1; color:#0f2a53; }
+    .stat-card.overdue.has-overdue .stat-value { color:#b3261e; }
+    .stat-hint { font-size:.74rem; color:#94a3b8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+    /* Panels */
+    .grid-main { display:grid; grid-template-columns:1fr; gap:1rem; }
+    .grid-calendar { display:grid; grid-template-columns:1.25fr .75fr; gap:1rem; }
+    .panel { padding:1.15rem 1.25rem; }
+    .panel:hover { transform:none; box-shadow:var(--shadow); }
+    .panel-head { display:flex; align-items:flex-start; gap:.7rem; margin-bottom:1rem; }
+    .panel-icon { width:34px; height:34px; flex:0 0 34px; border-radius:10px; display:grid; place-items:center; border:1px solid transparent; }
+    .panel-icon svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+    .panel-icon.blue { color:#2563eb; background:#eef4ff; border-color:#dbe7fa; }
+    .panel-icon.emerald { color:#047857; background:#ecfdf5; border-color:#c7f0dd; }
+    .panel-copy { flex:1; min-width:0; }
+    .panel-copy h3 { margin:0; font-size:.98rem; color:#12294a; letter-spacing:-.01em; }
+    .panel-copy p { margin:.18rem 0 0; font-size:.75rem; color:#8494aa; }
+    .count-pill { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:20px; padding:0 .45rem; border-radius:999px; font-size:.66rem; font-weight:800; color:#3563a8; background:#eef4ff; border:1px solid #dbe7fa; white-space:nowrap; }
     .count-pill.link { text-decoration:none; color:#2563eb; }
     .count-pill.link:hover { background:#e8f1ff; }
-    .term-controls { display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; margin-bottom:.9rem; padding:.7rem .85rem; border:1px solid #e3ebf6; border-radius:10px; background:#f8fbff; }
-    .term-select { display:flex; flex-direction:column; gap:.2rem; }
-    .term-select span { font-size:.62rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#8a98ac; }
-    .term-select select { border:1px solid #dbe6f5; border-radius:8px; padding:.35rem .6rem; font:inherit; font-size:.82rem; font-weight:600; color:#18325c; background:#fff; cursor:pointer; }
-    .sem-tabs { display:flex; gap:.35rem; flex:1; flex-wrap:wrap; }
-    .sem-tab { padding:.4rem .85rem; border:1px solid #d7e2f0; border-radius:8px; background:#fff; font:inherit; font-size:.78rem; font-weight:600; color:#4b6c96; cursor:pointer; transition:background .15s ease, border-color .15s ease, color .15s ease; }
-    .sem-tab:hover:not(:disabled) { background:#f3f8ff; border-color:#93c5fd; }
-    .sem-tab.on { background:#0ea5e9; border-color:#0ea5e9; color:#fff; }
-    .sem-tab:disabled { opacity:.6; cursor:wait; }
-    .subjects { display:grid; grid-template-columns:repeat(auto-fill, minmax(165px, 1fr)); gap:.6rem; }
-    .subject-chip { position:relative; display:flex; flex-direction:column; align-items:flex-start; gap:.15rem; min-height:58px; padding:.62rem .8rem .62rem .95rem; border:1px solid #7dd3fc; border-radius:10px; background:#bae6fd; text-align:left; transition:border-color .15s ease, background .15s ease, box-shadow .15s ease; }
-    .subject-chip:hover { border-color:#38bdf8; background:#7dd3fc; box-shadow:0 6px 14px rgba(56,189,248,.18); }
-    .chip-code { font-size:.66rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#075985; }
-    .chip-name { font-size:.82rem; line-height:1.35; color:#0c4a6e; }
-    .analytics { display:grid; grid-template-columns:140px 1fr; gap:1rem; align-items:center; }
-    .donut { width:140px; height:140px; } .donut-bg{fill:none;stroke:#e8eef6;stroke-width:12;} .donut-fg{fill:none;stroke:var(--primary);stroke-width:12;stroke-linecap:round;stroke-dasharray:289;transform:rotate(-90deg);transform-origin:60px 60px;transition:stroke-dashoffset .4s;}
-    .donut-text{font-size:20px;font-weight:800;fill:var(--text);} .donut-sub{font-size:10px;fill:var(--muted);}
-    .bar{margin-bottom:.65rem;} .bar-top{display:flex;justify-content:space-between;font-size:.78rem;color:var(--muted);margin-bottom:.25rem;} .track{height:8px;background:#e8eef6;border-radius:999px;overflow:hidden;} .fill{height:100%;transition:width .4s ease, background .3s ease;}
-    .grid-calendar { display:grid; grid-template-columns:1.25fr .75fr; gap:1rem; margin-bottom:1rem; }
+    .empty { padding:1.6rem 1.1rem; text-align:center; font-size:.84rem; color:#8291a6; }
+    .empty a { color:#2563eb; font-weight:600; text-decoration:none; }
+    .empty a:hover { text-decoration:underline; }
+
+    /* Progress analytics */
+    .analytics { display:grid; grid-template-columns:236px 1fr; gap:1rem; align-items:stretch; }
+    .overall-card { position:relative; overflow:hidden; display:flex; flex-direction:column; gap:.3rem; padding:1.15rem 1.2rem; border-radius:14px; color:#fff; background:linear-gradient(150deg,#2563eb 0%,#1e40af 55%,#172554 100%); box-shadow:0 14px 30px rgba(30,64,175,.22); }
+    .overall-card::before { content:""; position:absolute; width:170px; height:170px; right:-70px; top:-80px; border-radius:50%; background:radial-gradient(circle,rgba(255,255,255,.22),transparent 68%); }
+    .overall-card::after { content:""; position:absolute; width:120px; height:120px; left:-55px; bottom:-60px; border-radius:50%; background:radial-gradient(circle,rgba(251,191,36,.28),transparent 70%); }
+    .overall-eyebrow { position:relative; margin:0; font-size:.62rem; font-weight:800; letter-spacing:.13em; text-transform:uppercase; color:rgba(255,255,255,.62); }
+    .overall-pct { position:relative; margin-top:.15rem; font-size:2.7rem; font-weight:800; line-height:1; letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
+    .overall-pct small { margin-left:.1rem; font-size:1.15rem; font-weight:700; color:rgba(255,255,255,.72); }
+    .overall-label { position:relative; font-size:.76rem; color:rgba(255,255,255,.72); }
+    .overall-track { position:relative; height:8px; margin:.6rem 0 .2rem; border-radius:999px; background:rgba(255,255,255,.2); overflow:hidden; }
+    .overall-fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#93c5fd,#fbbf24); transition:width .5s ease; }
+    .overall-stats { position:relative; display:flex; gap:1.1rem; margin-top:auto; padding-top:.9rem; }
+    .overall-stats div { display:flex; flex-direction:column; }
+    .overall-stats strong { font-size:1.15rem; line-height:1; font-variant-numeric:tabular-nums; }
+    .overall-stats span { margin-top:.22rem; font-size:.62rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:rgba(255,255,255,.6); }
+    .subject-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:.65rem; align-content:start; }
+    .sp-card { display:flex; flex-direction:column; padding:.72rem .85rem; border:1px solid #e4ecf7; border-radius:12px; background:linear-gradient(180deg,#fbfdff,#f6faff); transition:border-color .15s ease, box-shadow .15s ease, transform .15s ease; }
+    .sp-card:hover { border-color:#c6dcf7; box-shadow:0 8px 18px rgba(15,35,70,.07); transform:translateY(-1px); }
+    .sp-card.complete { border-color:#bfe6d3; background:linear-gradient(180deg,#f7fdf9,#eefaf3); }
+    .sp-top { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+    .sp-code { max-width:66%; padding:.18rem .42rem; border-radius:5px; background:#eaf2fe; color:#3563a8; font-size:.64rem; font-weight:800; letter-spacing:.05em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .sp-pct { font-size:.95rem; font-weight:800; font-variant-numeric:tabular-nums; }
+    .sp-track { height:7px; margin:.55rem 0 .45rem; border-radius:999px; background:#e8eef6; overflow:hidden; }
+    .sp-fill { height:100%; border-radius:999px; transition:width .45s ease, background .3s ease; }
+    .sp-foot { display:flex; align-items:center; justify-content:space-between; gap:.5rem; font-size:.68rem; color:#8494aa; }
+    .sp-badge { flex:0 0 auto; padding:.12rem .4rem; border-radius:999px; background:#eef3fa; color:#7086a0; font-size:.59rem; font-weight:800; letter-spacing:.05em; text-transform:uppercase; }
+    .sp-card.complete .sp-badge { background:#dff5e8; color:#0f7a45; }
+    .sp-card.idle .sp-badge { background:#fff4e5; color:#b45309; }
+
+    /* Calendar */
     .calendar-panel { display:flex; flex-direction:column; }
-    .cal-head { align-items:center; }
-    .cal-nav { display:flex; align-items:center; gap:.35rem; flex:0 0 auto; }
-    .cal-nav-btn { width:30px; height:30px; display:grid; place-items:center; border:1px solid #dbe6f5; border-radius:8px; background:#fff; color:#3b5b85; cursor:pointer; transition:background .15s ease, border-color .15s ease, color .15s ease; }
-    .cal-nav-btn:hover { background:#f2f8ff; border-color:#bfd7f5; color:#1d4ed8; }
+    .cal-head { align-items:center; gap:.75rem; margin-bottom:.85rem; }
+    .cal-nav { display:flex; align-items:center; gap:2px; flex:0 0 auto; padding:3px; border:1px solid #e4ecf7; border-radius:10px; background:#f7faff; }
+    .cal-nav-btn { width:28px; height:28px; display:grid; place-items:center; border:1px solid transparent; border-radius:7px; background:transparent; color:#476a96; cursor:pointer; transition:background .15s ease, color .15s ease, box-shadow .15s ease; }
+    .cal-nav-btn:hover { background:#fff; color:#1d4ed8; box-shadow:0 1px 2px rgba(15,23,42,.10); }
+    .cal-nav-btn:focus-visible { outline:2px solid #93c5fd; outline-offset:1px; }
     .cal-nav-btn svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-    .cal-month { min-width:128px; padding:.3rem .4rem; border:0; border-radius:7px; background:none; font:inherit; font-size:.85rem; font-weight:700; color:#16345f; cursor:pointer; }
-    .cal-month:hover { background:#f2f8ff; }
-    .cal-weekdays { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-bottom:.3rem; width:100%; max-width:560px; margin-left:auto; margin-right:auto; }
-    .cal-weekdays span { padding:.25rem 0; text-align:center; font-size:.62rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:#94a3b8; }
-    .cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; width:100%; max-width:560px; margin-left:auto; margin-right:auto; }
-    .cal-day { height:38px; display:grid; place-items:center; border:1px solid transparent; border-radius:8px; background:#f7faff; color:#334155; font:inherit; font-size:.82rem; font-weight:600; cursor:pointer; transition:background .15s ease, border-color .15s ease, color .15s ease, filter .15s ease; }
-    .cal-day:hover { background:#eef6ff; border-color:#cfe3fa; }
-    .cal-day.out { background:transparent; color:#c3cfdf; font-weight:500; }
-    .cal-day.out:hover { background:#f7faff; color:#8fa1b8; }
-    .cal-day.today { border-color:#2563eb; color:#1d4ed8; }
-    .cal-day.marked { border-color:transparent; color:#fff; box-shadow:0 2px 6px rgba(15,23,42,.16); }
-    .cal-day.marked:hover { filter:brightness(1.06); }
-    .cal-day.marked.today { box-shadow:inset 0 0 0 2px #fff, 0 2px 6px rgba(15,23,42,.16); }
-    .cal-foot { width:100%; max-width:560px; margin:1rem auto 0; padding-top:.9rem; border-top:1px solid #eef2f8; display:flex; flex-direction:column; gap:.55rem; }
-    .palette { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
-    .palette-label { font-size:.64rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:#8a98ac; }
-    .swatch { width:24px; height:24px; padding:0; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px #d7e2f0; cursor:pointer; transition:transform .12s ease, box-shadow .12s ease; }
-    .swatch:hover { transform:scale(1.1); }
-    .swatch.on { box-shadow:0 0 0 2px #16345f; transform:scale(1.06); }
+    .cal-month { min-width:124px; padding:.28rem .35rem; border:0; border-radius:7px; background:none; font:inherit; font-size:.82rem; font-weight:700; letter-spacing:-.01em; color:#16345f; cursor:pointer; }
+    .cal-month:hover { background:#fff; }
+    .cal-month:focus-visible { outline:2px solid #93c5fd; outline-offset:1px; }
+
+    .cal-weekdays { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; margin:0 auto .35rem; width:100%; max-width:560px; }
+    .cal-weekdays span { padding:.2rem 0; text-align:center; font-size:.61rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#98a6b8; }
+    .cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; width:100%; max-width:560px; margin:0 auto; }
+    .cal-day { position:relative; height:40px; display:grid; place-items:center; border:1px solid #eef2f8; border-radius:9px; background:#f8fafc; color:#3a4a60; font:inherit; font-size:.82rem; font-weight:600; font-variant-numeric:tabular-nums; cursor:pointer; transition:background .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, filter .15s ease; }
+    .cal-day:hover { background:#eff6ff; border-color:#cfe3fa; color:#1d4ed8; }
+    .cal-day:focus-visible { outline:2px solid #93c5fd; outline-offset:1px; }
+    .cal-day.out { background:transparent; border-color:transparent; color:#c7d2df; font-weight:500; }
+    .cal-day.out:hover { background:#f8fbff; border-color:#eef2f8; color:#93a4b8; }
+    .cal-day.today { border-color:#2563eb; background:#eff6ff; color:#1d4ed8; font-weight:800; }
+    .cal-day.today::after { content:""; position:absolute; bottom:5px; width:4px; height:4px; border-radius:50%; background:#2563eb; }
+    .cal-day.marked { border-color:transparent; color:#fff; font-weight:700; box-shadow:0 2px 6px rgba(15,23,42,.18), inset 0 1px 0 rgba(255,255,255,.18); }
+    .cal-day.marked:hover { filter:brightness(1.07); }
+    .cal-day.marked.today { box-shadow:inset 0 0 0 2px #fff, 0 2px 6px rgba(15,23,42,.18); }
+    .cal-day.marked.today::after { background:#fff; }
+
+    .cal-foot { width:100%; max-width:560px; margin:1rem auto 0; padding-top:.85rem; border-top:1px solid #eef2f8; display:flex; flex-direction:column; gap:.6rem; }
+    .legend-head { display:flex; align-items:baseline; justify-content:space-between; gap:.6rem; flex-wrap:wrap; }
+    .legend-title { font-size:.63rem; font-weight:800; letter-spacing:.09em; text-transform:uppercase; color:#7b8ba0; }
+    .legend-hint { font-size:.68rem; color:#9aa8b9; }
+    .legend { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:4px; }
+    .legend-item { display:flex; align-items:center; gap:8px; min-width:0; padding:7px 9px; border:1px solid transparent; border-radius:9px; background:transparent; font:inherit; text-align:left; cursor:pointer; transition:background .15s ease, border-color .15s ease; }
+    .legend-item:hover { background:#f7faff; border-color:#e7eef8; }
+    .legend-item:focus-visible { outline:2px solid #93c5fd; outline-offset:1px; }
+    .legend-item.on { background:#eff6ff; border-color:#cfe0fa; }
+    .dot { flex:0 0 10px; width:10px; height:10px; border-radius:50%; box-shadow:0 0 0 2px #fff, 0 0 0 3px rgba(15,23,42,.08); }
+    .legend-item.on .dot { box-shadow:0 0 0 2px #fff, 0 0 0 3px rgba(37,99,235,.55); }
+    .legend-item .label { min-width:0; font-size:.74rem; font-weight:600; line-height:1.25; color:#51647c; }
+    .legend-item.on .label { color:#16345f; font-weight:700; }
     .form-error { margin:0; padding:.5rem .65rem; border:1px solid #f6d5d0; background:#fdf3f2; border-radius:8px; color:#b3261e; font-size:.78rem; }
+
+    /* Notes */
     .notes-panel { display:flex; flex-direction:column; }
     .note-list { display:grid; grid-template-columns:1fr; gap:.6rem; }
     .note-row { display:flex; align-items:center; gap:.65rem; padding:.7rem .85rem; border:1px solid var(--line); border-radius:10px; background:#fbfdff; text-decoration:none; transition:border-color .15s ease, background .15s ease; }
@@ -254,29 +362,50 @@ interface CalendarDay {
     .note-subject { flex:0 0 auto; font-size:.64rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:#3563a8; background:#eef4fe; padding:.16rem .42rem; border-radius:5px; }
     .note-title { flex:1; min-width:0; font-size:.88rem; color:#152b47; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .note-chev { flex:0 0 auto; width:14px; height:14px; fill:none; stroke:#93a4ba; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-    @media (max-width:1100px){ .grid-main{grid-template-columns:1fr 1fr;} .grid-calendar{grid-template-columns:1fr;} }
-    @media (max-width:820px){ .summary{grid-template-columns:1fr 1fr;} .metric:nth-child(3){border-left:0;} .metric:nth-child(n+3){border-top:1px solid #eef3f9;} }
-    @media (max-width:700px){ .grid-main,.analytics{grid-template-columns:1fr;} .cal-head{flex-direction:column;align-items:flex-start;} }
-    @media (max-width:560px){ .note-row{padding:.65rem .75rem;} .cal-day{height:34px;font-size:.78rem;} }
-    @media (max-width:480px){ .summary{grid-template-columns:1fr;} .metric{border-left:0;} .metric+.metric{border-top:1px solid #eef3f9;} }
+
+    @media (max-width:1100px) {
+      .stats { grid-template-columns:1fr 1fr; }
+      .grid-calendar { grid-template-columns:1fr; }
+    }
+    @media (max-width:760px) {
+      .dash-hero { flex-direction:column; align-items:flex-start; }
+      .hero-side { width:100%; }
+      .hero-stat { flex:1; }
+      .stats { grid-template-columns:1fr; }
+    }
+    @media (max-width:700px) {
+      .analytics { grid-template-columns:1fr; }
+      .overall-card { flex-direction:row; flex-wrap:wrap; align-items:center; column-gap:1rem; }
+      .overall-pct { font-size:2.2rem; }
+      .overall-track { flex-basis:100%; order:5; }
+      .overall-stats { flex-basis:100%; margin-top:.2rem; }
+      .cal-head { flex-wrap:wrap; align-items:flex-start; }
+      .cal-nav { margin-left:auto; }
+      .legend { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    }
+    @media (max-width:560px) {
+      .note-row { padding:.65rem .75rem; }
+      .cal-day { height:36px; font-size:.78rem; }
+      .legend-hint { display:none; }
+    }
   `]
 })
 export class StudentDashboardComponent implements OnInit {
   subjects = signal<Subject[]>([]);
   tasks = signal<Task[]>([]);
   notes = signal<Note[]>([]);
-  readonly years = YEAR_LEVELS;
-  readonly semesters = SEMESTERS;
-  switching = signal(false);
-  termError = signal('');
   readonly weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  readonly colors = ['#0369a1', '#047857', '#b45309', '#be123c', '#6d28d9', '#475569'];
+  readonly legend = CALENDAR_CATEGORIES;
+  private readonly categoryByColor = new Map(CALENDAR_CATEGORIES.map(c => [c.color, c.label]));
+  readonly colors = CALENDAR_CATEGORIES.map(c => c.color);
   monthCursor = signal(this.startOfMonth(new Date()));
   selectedColor = signal(this.colors[0]);
   highlights = signal<Record<string, string>>({});
   calendarError = signal('');
-  currentYear = computed(() => this.auth.studentProfile()?.yearLevel || YEAR_LEVELS[0]);
-  currentSemester = computed<Semester>(() => this.auth.studentProfile()?.semester || '1st Semester');
+  firstName = computed(() => {
+    const name = (this.auth.profile()?.displayName || '').trim();
+    return name ? name.split(/\s+/)[0] : '';
+  });
   termSubjectIds = computed(() => new Set(this.subjects().map(s => s.id)));
   termTasks = computed(() => this.tasks().filter(t => this.termSubjectIds().has(t.subjectId)));
   termNotes = computed(() => this.notes().filter(n => this.termSubjectIds().has(n.subjectId)));
@@ -291,16 +420,19 @@ export class StudentDashboardComponent implements OnInit {
     return Array.from({ length: 42 }, (_, i) => {
       const d = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
       const key = this.dateKey(d);
+      const color = marks[key] || '';
       return {
         date: key,
         day: d.getDate(),
         inMonth: d.getMonth() === month && d.getFullYear() === year,
         isToday: key === todayKey,
-        color: marks[key] || '',
+        color,
+        category: this.categoryByColor.get(color) || '',
       };
     });
   });
-  openTasks = computed(() => this.termTasks().filter(t => !t.completed).length);
+  completedTasks = computed(() => this.termTasks().filter(t => t.completed).length);
+  pendingTasks = computed(() => this.termTasks().filter(t => !t.completed).length);
   overdueCount = computed(() => this.termTasks().filter(t => this.isOverdue(t)).length);
   recentNotes = computed(() =>
     [...this.termNotes()]
@@ -318,7 +450,6 @@ export class StudentDashboardComponent implements OnInit {
     const ts = this.termTasks(); if (!ts.length) return 0;
     return Math.round((ts.filter(t => t.completed).length / ts.length) * 100);
   });
-  donutOffset = computed(() => 289 - (289 * this.overallPct()) / 100);
   progressColor(pct: number): string {
     if (pct >= 100) return '#2563eb';
     if (pct >= 75) return '#3b82f6';
@@ -327,48 +458,41 @@ export class StudentDashboardComponent implements OnInit {
     return '#dc2626';
   }
 
-  constructor(public auth: AuthService, private data: DataService, private router: Router) {}
+  constructor(public auth: AuthService, private data: DataService) {}
   async ngOnInit() { await this.load(); }
   async load() {
     const s = this.auth.studentProfile(); const uid = this.auth.profile()?.uid;
     if (!s || !uid) return;
-    const [subjects, tasks, notes, highlights] = await Promise.all([
-      this.data.getSubjectsFor(s.course, s.yearLevel, s.semester || '1st Semester'),
-      this.data.getTasks(uid),
-      this.data.getNotes(uid),
-      this.data.getCalendarHighlights(uid).catch(() => []),
-    ]);
-    this.subjects.set(subjects); this.tasks.set(tasks); this.notes.set(notes);
-    const map: Record<string, string> = {};
-    for (const h of highlights) map[h.date] = h.color;
-    this.highlights.set(map);
-  }
-  onYearChange(event: Event) {
-    const value = (event.target as HTMLSelectElement)?.value;
-    if (value) this.changeYear(value);
-  }
-  async changeYear(year: string) {
-    if (year === this.currentYear() || this.switching()) return;
-    await this.switchTerm({ yearLevel: year });
-  }
-  async changeSemester(semester: Semester) {
-    if (semester === this.currentSemester() || this.switching()) return;
-    await this.switchTerm({ semester });
-  }
-  private async switchTerm(patch: Partial<{ yearLevel: string; semester: Semester }>) {
-    if (this.switching()) return;
-    this.switching.set(true); this.termError.set('');
     try {
-      await this.auth.updateOwnProfile(patch as any);
-      await this.load();
-    } catch (e: any) {
-      this.termError.set(e?.message || 'Could not switch term.');
-    } finally {
-      this.switching.set(false);
+      const semester = s.semester || '1st Semester';
+      const [curriculum, tasks, notes, highlights, enrollments] = await Promise.all([
+        this.data.getSubjectsFor(s.course, s.yearLevel, semester),
+        this.data.getTasks(uid),
+        this.data.getNotes(uid),
+        this.data.getCalendarHighlights(uid).catch(() => []),
+        this.data.getEnrollments(uid).catch(() => []),
+      ]);
+      // The dashboard counts only the subjects the student enrolled in for the active semester.
+      const enrolledIds = new Set(enrollments.filter(isApprovedEnrollment).map(e => e.subjectId));
+      let enrolledSubjects = curriculum.filter(x => enrolledIds.has(x.id));
+      const curriculumIds = new Set(curriculum.map(x => x.id));
+      const missingIds = [...enrolledIds].filter(id => !curriculumIds.has(id));
+      if (missingIds.length) {
+        const all = await this.data.getSubjects().catch(() => [] as Subject[]);
+        const byId = new Map(all.map(x => [x.id, x]));
+        const extra = missingIds
+          .map(id => byId.get(id))
+          .filter((x): x is Subject =>
+            !!x && x.course === s.course && x.yearLevel === s.yearLevel && (x.semester || '1st Semester') === semester);
+        enrolledSubjects = [...enrolledSubjects, ...extra];
+      }
+      this.subjects.set(enrolledSubjects); this.tasks.set(tasks); this.notes.set(notes);
+      const map: Record<string, string> = {};
+      for (const h of highlights) map[h.date] = h.color;
+      this.highlights.set(map);
+    } catch {
+      // Keep the dashboard usable even if one optional query fails.
     }
-  }
-  openSubjectTasks(id: string) {
-    this.router.navigate(['/student/tasks'], { queryParams: { subject: id } });
   }
   subjectName(id: string) { return this.subjects().find(s => s.id === id)?.code || 'Subject'; }
   isOverdue(t: Task) { return !t.completed && new Date(t.dueDate + 'T23:59:59') < new Date(); }

@@ -1,11 +1,12 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import {
-  addDoc, collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, setDoc, updateDoc, where, writeBatch,
+  addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { db, storage } from '../firebase';
-import { Announcement, AnnouncementComment, CalendarHighlight, Course, InboxItem, Note, NotificationRecord, StudentProfile, StudyPost, Subject, Task } from '../models';
+import { Announcement, AnnouncementComment, CalendarHighlight, Course, Enrollment, InboxItem, Note, NotificationRecord, Semester, StudentProfile, StudyPost, Subject, Task } from '../models';
 import { environment } from '../../../environments/environment';
+import { emailLookupKey } from '../utils/email-lookup';
 
 @Injectable({ providedIn: 'root' })
 export class DataService {
@@ -15,18 +16,88 @@ export class DataService {
     return snap.docs.map(d => d.data() as StudentProfile);
   }
 
-  async updateStudent(uid: string, data: Partial<StudentProfile>) {
-    await updateDoc(doc(db, 'users', uid), data as any);
+  /**
+   * Live student records for the admin dashboard and directory. Returns an
+   * unsubscribe function so callers can stop listening when they are destroyed.
+   */
+  watchStudents(
+    onChange: (students: StudentProfile[]) => void,
+    onError?: (error: Error) => void,
+  ): () => void {
+    return onSnapshot(
+      query(collection(db, 'users'), where('role', '==', 'student')),
+      snap => onChange(snap.docs.map(d => d.data() as StudentProfile)),
+      error => onError?.(error),
+    );
   }
 
-  async approveStudent(uid: string) { await this.updateStudent(uid, { status: 'approved', suspensionReason: '' } as any); }
+  async updateStudent(uid: string, data: Partial<StudentProfile>) {
+    await updateDoc(doc(db, 'users', uid), { ...data, updatedAt: Date.now() } as any);
+  }
+
   async suspendStudent(uid: string, reason: string) { await this.updateStudent(uid, { status: 'suspended', suspensionReason: reason, suspendedAt: Date.now() }); }
   async liftSuspension(uid: string) { await this.updateStudent(uid, { status: 'approved', suspensionReason: '' } as any); }
+
+  /**
+   * Permanently removes a student account and all of its data from Firestore:
+   * profile, Gmail lookup, tasks, notes, enrollments, calendar highlights,
+   * study posts, user notifications, and admin registration notifications.
+   * The Firebase Auth user cannot be deleted from the client (requires admin
+   * credentials), so the Auth account is left intact but orphaned.
+   */
+  async deleteStudentAccount(student: StudentProfile) {
+    const uid = student.uid;
+    const batch = writeBatch(db);
+
+    // Collect all docs to delete across collections.
+    const [tasksSnap, notesSnap, enrollmentsSnap, highlightsSnap, postsSnap, adminNotifsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'tasks'), where('studentId', '==', uid))),
+      getDocs(query(collection(db, 'notes'), where('studentId', '==', uid))),
+      getDocs(query(collection(db, 'enrollments'), where('studentId', '==', uid))),
+      getDocs(query(collection(db, 'calendarHighlights'), where('studentId', '==', uid))),
+      getDocs(query(collection(db, 'studyPosts'), where('studentId', '==', uid))),
+      getDocs(query(collection(db, 'adminNotifications'), where('studentId', '==', uid))),
+    ]);
+    for (const snap of [tasksSnap, notesSnap, enrollmentsSnap, highlightsSnap, postsSnap, adminNotifsSnap]) {
+      snap.docs.forEach(d => batch.delete(d.ref));
+    }
+
+    // User notifications subcollection.
+    const notifsSnap = await getDocs(collection(db, 'users', uid, 'notifications'));
+    notifsSnap.docs.forEach(d => batch.delete(d.ref));
+
+    // Gmail lookup: the document ID is the SHA-256 hash of the lowercased
+    // Gmail, so it can be deleted by computing the key.
+    if (student.email) {
+      const lookupKey = await emailLookupKey(student.email);
+      const lookupRef = doc(db, 'studentLookups', lookupKey);
+      const lookupSnap = await getDoc(lookupRef);
+      if (lookupSnap.exists()) batch.delete(lookupSnap.ref);
+    }
+
+    await batch.commit();
+
+    // The profile document is not part of the batch (it is not listed above);
+    // delete it separately.
+    await deleteDoc(doc(db, 'users', uid));
+  }
 
   // Courses
   async getCourses(): Promise<Course[]> {
     const snap = await getDocs(query(collection(db, 'courses'), orderBy('createdAt', 'asc')));
     return snap.docs.map(d => ({ id: d.id, ...d.data() } as Course));
+  }
+
+  /** Live course catalog, used by the admin dashboard analytics. */
+  watchCourses(
+    onChange: (courses: Course[]) => void,
+    onError?: (error: Error) => void,
+  ): () => void {
+    return onSnapshot(
+      query(collection(db, 'courses'), orderBy('createdAt', 'asc')),
+      snap => onChange(snap.docs.map(d => ({ id: d.id, ...d.data() } as Course))),
+      error => onError?.(error),
+    );
   }
 
   async createCourse(data: Omit<Course, 'id'>) { return addDoc(collection(db, 'courses'), data); }
@@ -85,6 +156,49 @@ export class DataService {
 
   async deleteSubject(id: string) { await deleteDoc(doc(db, 'subjects', id)); }
 
+  // Enrollment — only what the student chose, never automatic
+  /** Bumped whenever an enrollment changes so the sidebar can refresh. */
+  readonly enrollmentRevision = signal(0);
+
+  async getEnrollments(studentId: string): Promise<Enrollment[]> {
+    const snap = await getDocs(query(collection(db, 'enrollments'), where('studentId', '==', studentId)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() } as Enrollment));
+  }
+
+  /** Live enrollment records so the dashboard activity updates in real time. */
+  watchEnrollments(
+    onChange: (enrollments: Enrollment[]) => void,
+    onError?: (error: Error) => void,
+  ): () => void {
+    return onSnapshot(
+      collection(db, 'enrollments'),
+      snap => onChange(snap.docs.map(d => ({ id: d.id, ...d.data() } as Enrollment))),
+      error => onError?.(error),
+    );
+  }
+
+  /** Student enrolls in a subject directly. No admin approval is needed. */
+  async enrollSubject(student: StudentProfile, subject: Subject, semester: Semester) {
+    const now = Date.now();
+    const enrollmentId = `${student.uid}_${subject.id}`;
+    await setDoc(doc(db, 'enrollments', enrollmentId), {
+      studentId: student.uid,
+      subjectId: subject.id,
+      course: subject.course,
+      yearLevel: subject.yearLevel,
+      semester,
+      status: 'approved',
+      approvedAt: now,
+      createdAt: now,
+    } as any);
+    this.enrollmentRevision.update(v => v + 1);
+  }
+
+  async unenrollSubject(studentId: string, subjectId: string) {
+    await deleteDoc(doc(db, 'enrollments', `${studentId}_${subjectId}`));
+    this.enrollmentRevision.update(v => v + 1);
+  }
+
   // Tasks
   async getTasks(studentId: string): Promise<Task[]> {
     const snap = await getDocs(query(collection(db, 'tasks'), where('studentId', '==', studentId)));
@@ -97,6 +211,13 @@ export class DataService {
 
   async createTask(data: Omit<Task, 'id'>) { return addDoc(collection(db, 'tasks'), data); }
   async updateTask(id: string, data: Partial<Task>) { await updateDoc(doc(db, 'tasks', id), data as any); }
+  /** Sets completion state and clears `completedAt` cleanly when unchecked. */
+  async setTaskCompleted(id: string, completed: boolean) {
+    const patch = completed
+      ? { completed: true, completedAt: Date.now() }
+      : { completed: false, completedAt: deleteField() };
+    await updateDoc(doc(db, 'tasks', id), patch as any);
+  }
   async deleteTask(id: string) { await deleteDoc(doc(db, 'tasks', id)); }
 
   // Notification history (per student)
@@ -126,7 +247,10 @@ export class DataService {
 
   async createAdminNotification(record: NotificationRecord) {
     const { id, ...data } = record;
-    await setDoc(doc(db, 'adminNotifications', id), { ...data, read: data.read ?? false } as any);
+    const payload: Record<string, any> = { ...data, read: data.read ?? false };
+    // Firestore rejects undefined values, so keep only fields that have data.
+    Object.keys(payload).forEach(key => payload[key] === undefined && delete payload[key]);
+    await setDoc(doc(db, 'adminNotifications', id), payload);
   }
 
   async markAdminNotificationRead(notifId: string) {

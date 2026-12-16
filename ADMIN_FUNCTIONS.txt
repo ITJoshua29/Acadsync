@@ -1,0 +1,561 @@
+ACADSYNC ADMIN PORTAL - COMPLETE FUNCTION LIST
+Updated: December 12, 2026
+Source: src/app/features/admin/
+Build status: development build passes
+
+HOW TO READ THIS DOCUMENT
+This file explains everything an administrator can see and do in the
+AcadSync Admin Portal. It is written as plain text so you can copy any
+section directly. Each section follows the same order: what the page is
+for, what the admin can search or filter, what the page shows, and what
+the admin can actually do.
+
+--------------------------------------------------------------------
+1. QUICK SUMMARY
+--------------------------------------------------------------------
+
+The admin portal has five working areas:
+
+1. Dashboard - see registered students and filter by course/year.
+2. Student Directory - browse and moderate every student account.
+3. Student Profile - open one student and see their full record.
+4. Courses - create, edit, and delete course offerings.
+5. Subjects and Curriculum - build the subject list per course,
+   year level, and semester.
+6. Admin Settings - manage the admin's own profile and password.
+
+Every admin page also shares the same top bar, sidebar, notification
+bell, profile menu, and live footer.
+
+There is no admin approval step any more. New student registrations
+are active immediately. Suspension is the only state that blocks a
+student from signing in. There is no admin Announcements page, and no
+separate admin Notifications page; alerts live in the top-bar bell.
+
+--------------------------------------------------------------------
+2. SHARED FEATURES (AVAILABLE ON EVERY ADMIN PAGE)
+--------------------------------------------------------------------
+
+SIDEBAR NAVIGATION
+The left sidebar has five links: Dashboard, Student Directory,
+Courses, Subjects and Curriculum, and Admin Settings. The current page
+is highlighted.
+
+TOP BAR
+The top bar shows the current page title. When an action succeeds, a
+small green message appears under the title (for example, "Settings
+saved successfully"). The top bar also has the notification bell and
+the profile menu.
+
+NOTIFICATION BELL
+The bell shows a red number for unread alerts. Opening the panel lists
+the latest alerts. Each alert states what it is for, such as "New
+student registration", followed by the student's name and Student ID.
+Clicking an alert opens that student's profile and marks the alert as
+read. A "Mark all as read" button clears every unread alert and is
+disabled when nothing is unread. The refresh button reloads alerts.
+Clicking outside the panel closes it.
+
+PROFILE MENU
+Clicking the admin's name or photo opens two options: "My Profile" goes
+to Admin Settings, and "Log Out" signs the admin out.
+
+FOOTER
+A 40-pixel dark blue bar stays pinned at the bottom of the screen. The
+left side shows the copyright year and "University of Science and
+Technology in Southern Philippines". The right side shows the live
+Philippine date and time.
+
+ACCESS CONTROL
+Every page under /admin is protected. Only a signed-in user whose
+profile role is "admin" can open these pages or perform admin actions.
+
+--------------------------------------------------------------------
+3. DASHBOARD
+(Path: /admin/dashboard)
+--------------------------------------------------------------------
+
+PURPOSE
+This is the landing page of the admin portal. It summarizes the
+registered students and lets the admin narrow the view by course and
+year level.
+
+SUMMARY CARDS
+The top of the page shows three cards:
+- Total registered students: every student account.
+- Matching filters: how many students match the current filters, with
+  the selected course and year level underneath.
+- Suspended accounts: how many student accounts are suspended.
+
+FILTERS
+- Course: all courses or one selected course.
+- Year Level: all year levels or one of 1st to 4th Year.
+- Reset filters: clears both dropdowns.
+All counts, bars, and lists update immediately after a choice.
+
+BREAKDOWNS
+Two panels show bar charts:
+- Students by course: one bar per course with its count.
+- Students by year level: one bar per year level with its count.
+Each bar is sized against the largest group. Bars appear only for
+groups that match the current filters.
+
+REGISTERED STUDENT LIST
+The bottom panel lists every student that matches the filters.
+- Students are sorted by the last three digits of the Student ID
+  (701, 702, 703, and so on).
+- Each row shows the photo or initials, name, Student ID, course,
+  year level, section, and status (Suspended or Active).
+- Clicking a row opens that student's full profile.
+- If no student matches, the panel says "No students match the current
+  filters."
+
+--------------------------------------------------------------------
+4. STUDENT DIRECTORY
+(Path: /admin/directory)
+--------------------------------------------------------------------
+
+PURPOSE
+This is the main list of all student accounts. The admin can search,
+filter, open, and change account status from here.
+
+SEARCH AND FILTERS
+- Search student: matches name, Student ID, email, course, year level,
+  or section.
+- Course: shows all courses or one selected course.
+- Year Level: all years or one of 1st to 4th Year.
+- Section: all sections or one of A to G.
+- Status: all accounts, Suspended Accounts, or Not Suspended.
+- Refresh button: reloads the student list.
+
+Every filter applies immediately after choosing it.
+
+SORT ORDER
+The directory is always sorted by the last three digits of the Student
+ID, then by name. There is no Group by control.
+
+TABLE CONTENT
+Each row shows:
+- Student: photo or initials, name, a tag with the last three digits of
+  the Student ID, Student ID, and email.
+- Program: course, year level, and section.
+- Account: a pill that says "Suspended" or "Not suspended".
+- Details: a chevron that opens the student detail window.
+
+The table header says "All students" and shows how many students are
+currently visible, for example "12 of 12 shown".
+
+ROW CLICK
+Clicking anywhere on a row opens the student detail window. Rows show a
+pointer cursor and a subtle highlight on hover.
+
+STUDENT DETAIL WINDOW
+- Shows the student's photo or initials, name, Student ID, and status.
+- Shows Student ID, Gmail, course, year level, section, and join date.
+- Shows the suspension reason when the account is suspended.
+- "Open full profile" goes to the student's full profile page.
+- "Suspend" appears when the student is not suspended.
+- "Lift suspension" appears when the student is suspended.
+
+SUSPEND DIALOG
+- Shows the student's name and Student ID.
+- A reason field is required with a minimum of 10 characters.
+- A live counter shows progress toward the minimum.
+- Submitting a short reason shows "Please enter a suspension reason with
+  at least 10 characters."
+- After a successful suspension, a success dialog says the student was
+  suspended.
+
+LIFT SUSPENSION DIALOG
+- Asks "Are you sure you want to lift suspension?"
+- Shows the student's name and Student ID.
+- Yes confirms the change; Cancel closes the dialog.
+- After a successful lift, a success dialog says the student can use
+  the student portal again.
+
+KEYBOARD BEHAVIOR
+Pressing Escape closes the success dialog first, then an open suspend,
+lift, or detail window.
+
+--------------------------------------------------------------------
+5. STUDENT PROFILE
+(Path: /admin/students/:uid)
+--------------------------------------------------------------------
+
+PURPOSE
+This is the full record for one student. It combines personal details,
+progress, account security, tasks, and notes.
+
+HEADER
+Shows a back link to the Student Directory, a large photo or initials,
+the student's name, email, and a status badge (Suspended or Not
+suspended).
+
+PERSONAL INFORMATION
+Read-only fields: Student ID, Course, Year Level, Section, Role,
+Joined date, Status, Bio (if filled in), and Suspension Reason (if the
+student is suspended).
+
+ACCOUNT MODERATION
+- Suspend: available while the student is not suspended. A reason of at
+  least 10 characters is required.
+- Lift Suspension: available while the student is suspended. Returns the
+  account to active and clears the reason.
+There is no Approve button because new accounts are active immediately.
+
+PROGRESS ANALYTICS
+A donut chart shows the student's overall task completion percentage.
+Below it, each subject has a bar with its code, completed count, total
+count, and percentage. Colors change from red to orange, yellow, and
+blue as completion rises. If there are no subjects or tasks, the panel
+shows "No subjects or tasks yet."
+
+ACCOUNT SECURITY
+- Contact Email: the student's email address.
+- Password: always shown as dots.
+- Set new password: opens a dialog with New Password and Confirm New
+  Password. The password must be 8 to 128 characters and both fields
+  must match. The dialog has show and hide buttons for each field.
+  This action needs the adminSetStudentPassword Cloud Function.
+- Send password reset link: sends a Firebase reset email. This button
+  only appears for accounts that do not have a Student ID, meaning
+  older email-based accounts.
+
+If the password service is unavailable, the dialog shows a clear
+message telling the admin to deploy the Cloud Function and try again.
+It also handles permission errors, missing accounts, invalid lengths,
+expired sessions, internal errors, and too many reset requests.
+
+TASKS PANEL
+Lists every task of the student with the task title, subject name, due
+date, and a status chip: Done, Late, or Open. Completed tasks are
+struck through. The heading shows the total count.
+
+NOTES PANEL
+Lists every note with its subject code, title, and last-updated date.
+The heading shows the total count.
+
+KEYBOARD BEHAVIOR
+Pressing Escape closes the Set Password and Suspend dialogs.
+
+--------------------------------------------------------------------
+6. COURSES
+(Path: /admin/courses)
+--------------------------------------------------------------------
+
+PURPOSE
+This page manages the course offerings and lets the admin inspect which
+students belong to each course, year, and section.
+
+ADD NEW COURSE
+The left panel contains a form with three fields:
+- Course Name: required, for example "BS Data Science".
+- Description: optional text.
+- Theme Color: a row of preset color swatches.
+
+Clicking "Add Course" creates the course. The button shows a saving
+state, and any error appears inside the form.
+
+If the course list is empty, the page offers an "Add starter courses"
+button that creates the default programs in one click.
+
+COURSE LIST
+The right panel shows all courses. The admin can:
+- Search courses by name.
+- Refresh the list, which also reloads subjects, students, and tasks.
+- See how many courses are shown out of the total.
+- See each course name, description, and student count per year.
+- Click a course card to open its detail view.
+- Open the three-dot menu to Edit or Delete the course.
+
+COURSE DETAIL VIEW (READ-ONLY)
+The detail dialog shows the course name and the total number of
+enrolled students. The admin selects a Year, then a Section (A to G).
+The page then lists the students in that section with their name link,
+email, and status badge. Empty messages appear when no students are
+enrolled or no section is selected.
+
+EDIT COURSE
+The edit dialog allows changing the course name, description, and theme
+color. It has Save Changes and Cancel buttons, shows a saving state,
+and displays errors inside the dialog. Escape or clicking outside
+closes it.
+
+DELETE COURSE
+Clicking Delete opens a confirmation dialog. Confirming removes the
+course and shows a success message such as "Deleted BS Data Science."
+Deleting a course removes only the course record; it does not
+automatically delete its subjects, tasks, or notes.
+
+--------------------------------------------------------------------
+7. SUBJECTS AND CURRICULUM
+(Path: /admin/subjects)
+--------------------------------------------------------------------
+
+PURPOSE
+This page builds the subject list for each course, year level, and
+semester. It is the source of the subjects that students see.
+
+COURSE RAIL (LEFT SIDE)
+The left side lists all courses with a filter box and a subject count
+badge for each course. Clicking a course selects it.
+
+CURRICULUM DETAIL (RIGHT SIDE)
+The header shows the selected course and a summary such as:
+"24 subjects total - 12 in 1st Sem - 12 in 2nd Sem".
+The "+ Add Subject" button opens the bulk-add dialog.
+
+FILTERS AND SEARCH
+- Year level tabs: All, 1st Year, 2nd Year, 3rd Year, 4th Year. Each
+  tab shows how many subjects it contains.
+- Semester tabs: All, 1st Semester, 2nd Semester. Each tab shows its
+  count.
+- Search box: filters by subject code or subject name.
+
+SUBJECT LIST
+Subjects are grouped by year level and then by semester. Each group
+shows a year label and a subject count. Each semester column shows a
+semester label and its count. Each subject row shows the code, name,
+optional description, and a three-dot menu. Empty messages appear when
+no subjects match the filters or a semester has no subjects.
+
+ADD SUBJECTS (BULK DIALOG)
+The dialog has these fields:
+- Course: required.
+- Year Level: required.
+- 1st Semester and 2nd Semester sections, each containing rows.
+- Each row has Subject Code (required), Subject Name (required), and
+  Description (optional).
+- An add-row button creates more rows in a semester.
+- A remove button deletes a row, but the last remaining row in a
+  semester cannot be removed.
+
+The dialog shows a live total of how many subjects will be created and
+how many already exist for the selected course, year, and semester.
+
+VALIDATION RULES
+- At least one row must contain data.
+- Every included row must have both a code and a name.
+- Two rows with the same code in the same semester are rejected.
+- A code that already exists for the same course, year, and semester
+  is rejected.
+
+Errors appear inside the dialog, and the dialog stays open until the
+admin fixes them or cancels.
+
+SUBJECT MENU
+- Edit: opens a dialog for Subject Code, Subject Name, Year Level,
+  Semester, and Description.
+- Delete: opens a "Delete subject?" confirmation dialog.
+
+Pressing Escape closes the menus and dialogs. Clicking outside closes
+the row menu. Deleting a subject removes only that subject record.
+
+--------------------------------------------------------------------
+8. ADMIN SETTINGS
+(Path: /admin/settings)
+--------------------------------------------------------------------
+
+PURPOSE
+This page manages the admin's own profile and password.
+
+PROFILE PANEL
+- Avatar preview: shows the current photo or initials.
+- Upload photo: opens a file picker for images and shows an instant
+  local preview.
+- Display Name: editable and required.
+- Title: editable, for example "Platform Administrator".
+- Save Settings: uploads the new photo if one was chosen, updates the
+  display name and title, and shows a success message.
+
+ACCOUNT INFO PANEL (READ-ONLY)
+Shows Display Name, Member Since date, Role (Administrator), Email, and
+the UID. The UID is intentionally shown here for the administrator's
+own account.
+
+CHANGE PASSWORD PANEL
+- Current Password: required, with a show/hide button.
+- New Password: at least 6 characters, with a show/hide button.
+- Confirm New Password: must match the new password.
+- Update Password: validates the fields, updates the password through
+  Firebase Authentication, and clears the fields on success.
+
+If Firebase requires a recent login, the page shows "Please sign in
+again, then retry changing your password."
+
+--------------------------------------------------------------------
+9. ACCOUNT STATUSES
+--------------------------------------------------------------------
+
+ACTIVE (stored as "approved")
+The student has full access to the student portal. Every new
+registration starts here, so no admin approval is required. The admin
+can suspend the account with a reason.
+
+SUSPENDED
+The student is blocked from the student portal. The admin can lift the
+suspension, which returns the account to active and clears the reason.
+
+LEGACY PENDING
+Older records may still carry a "pending" value. It is kept only for
+backward compatibility. The current interface has no approval step and
+treats every non-suspended account as active.
+
+Every status change saves the status, the suspension reason, and the
+suspension time when applicable.
+
+--------------------------------------------------------------------
+10. STUDENT REGISTRATION (WHAT THE ADMIN SHOULD KNOW)
+--------------------------------------------------------------------
+
+A student registers on the public site with:
+- First Name and Last Name.
+- A Gmail address for contact.
+- A password.
+- Course, Year Level, and Section.
+
+The Student ID is generated by the system, never typed by the student.
+It is 10 digits: the current year followed by six random digits, for
+example 2026123456. If a generated ID is already taken, the system
+creates another one automatically.
+
+The generated Student ID is emailed to the Gmail address the student
+used. It is not shown on the registration or sign-in screen, so the
+student must open their inbox to get it. If the email cannot be sent,
+the student is asked to contact the administrator, who can read the
+Student ID from the Student Directory. The account is active
+immediately after registration, so the student can sign in right away.
+A "New student registration" notification appears in the admin bell.
+Older accounts that were created with an 8-digit Student ID can still
+sign in with that ID.
+
+IF A STUDENT FORGETS THE STUDENT ID
+The sign-in screen has a "Forgot Student ID?" link. The student enters
+the Gmail address used at registration, and the system emails the
+Student ID to that address. The ID is never shown on the screen.
+
+Registration stores a small lookup record in the studentLookups
+collection. The document ID is a SHA-256 hash of the Gmail address, so
+the collection cannot be listed or browsed. Only a single-document read
+is allowed, and only the owning account can create or replace its own
+record. Accounts created before this feature do not have a lookup record
+until one is added.
+
+IF AN ADMIN FORGETS THE ADMIN ID
+The administrator sign-in screen has a "Forgot Admin ID?" link. The
+administrator enters the email used to sign in, and the system emails the
+10-digit Admin ID to that address. It is not shown on the screen.
+
+The Admin ID is the number labelled "Admin ID" in Admin Settings. It is
+derived from the account UID and is not used as a password. Signing in
+still uses the administrator email and password.
+
+The adminLookups collection stores the lookup. Its document ID is a
+SHA-256 hash of the administrator email, so it cannot be listed or
+browsed. Only a single-document read is allowed, and only an
+administrator can create or replace their own record. The record is
+written automatically when an administrator signs in. An administrator
+who has never signed in after this feature was added will not have a
+record yet.
+
+--------------------------------------------------------------------
+11. WHAT THE ADMIN CAN RELY ON
+--------------------------------------------------------------------
+
+- Firestore security rules require the admin role before moderation
+  actions are allowed.
+- Students sign in with their 10-digit Student ID through a synthetic
+  login address under students.acadsync.app. The real Gmail address is
+  kept privately in the user record.
+- Task records are protected by ownership rules.
+- The COR feature has been fully removed from the code and the data.
+- Account status controls both the badge shown in the directory and
+  whether the student can use the student portal.
+
+--------------------------------------------------------------------
+12. LIMITATIONS AND THINGS THAT NEED SETUP
+--------------------------------------------------------------------
+
+SET STUDENT PASSWORD
+This action needs the adminSetStudentPassword Cloud Function. The
+project must be on the Blaze plan and the function must be deployed.
+Right now the function is not deployed, so the dialog reports that the
+service is unavailable.
+
+SEND PASSWORD RESET LINK
+This only works for accounts without a Student ID. It is hidden for
+Student ID accounts by design.
+
+STUDENT ID EMAIL (EMAILJS)
+The generated Student ID is emailed through EmailJS, which runs in the
+browser and does not need the Blaze plan. Fill in the `emailjs` block in
+src/environments/environment.ts and environment.prod.ts with the
+Service ID, Template ID, and Public Key from the EmailJS dashboard.
+Until those values are set, registration still creates the account, but
+no Student ID email is sent and the student is asked to contact the
+administrator.
+
+PROFILE PHOTO UPLOAD
+This depends on Firebase Storage being initialized and the storage
+rules being deployed. Storage still needs to be enabled in the Firebase
+Console.
+
+ADMIN ID
+The Admin ID is the 10-digit number labelled "Admin ID" in Admin
+Settings. It is derived from the account UID and is shown on purpose. It
+is not a password and cannot be used to sign in. Administrators sign in
+with their email and password. If an administrator forgets the Admin ID,
+the "Forgot Admin ID?" link on the admin sign-in screen emails it to the
+email on the account.
+
+DELETE COURSE OR SUBJECT
+Deleting a course or subject removes only that record. It does not
+cascade to related subjects, tasks, or notes.
+
+--------------------------------------------------------------------
+13. WHERE THE CODE LIVES
+--------------------------------------------------------------------
+
+Admin layout, sidebar, top bar, bell, profile menu:
+  src/app/features/admin/layout/admin-layout.component.ts
+
+Admin Dashboard:
+  src/app/features/admin/dashboard/admin-dashboard.component.ts
+
+Student Directory:
+  src/app/features/admin/directory/admin-directory.component.ts
+
+Student Profile:
+  src/app/features/admin/students/admin-student-profile.component.ts
+
+Courses:
+  src/app/features/admin/courses/admin-courses.component.ts
+
+Subjects and Curriculum:
+  src/app/features/admin/subjects/admin-subjects.component.ts
+
+Admin Settings:
+  src/app/features/admin/settings/admin-settings.component.ts
+
+Shared footer:
+  src/app/shared/footer-bar.component.ts
+
+Admin data operations:
+  src/app/core/services/data.service.ts
+
+Authentication and password helpers:
+  src/app/core/services/auth.service.ts
+
+Routes and guards:
+  src/app/app.routes.ts
+  src/app/core/guards/auth.guard.ts
+
+Firestore security rules:
+  firestore.rules
+
+Cloud Functions:
+  functions/src/index.ts
+
+--------------------------------------------------------------------
+END OF DOCUMENT
+--------------------------------------------------------------------

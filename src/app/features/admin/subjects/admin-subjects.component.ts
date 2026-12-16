@@ -5,7 +5,7 @@ import { DataService } from '../../../core/services/data.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { COURSES, SEMESTERS, Semester, Subject, YEAR_LEVELS } from '../../../core/models';
 
-type SubjectDraftRow = { code: string; name: string; description: string };
+type SubjectDraftRow = { entry: string; description: string };
 type SemesterDraft = { semester: Semester; rows: SubjectDraftRow[] };
 
 @Component({
@@ -16,17 +16,32 @@ type SemesterDraft = { semester: Semester; rows: SubjectDraftRow[] };
   <div class="layout">
     <aside class="rail-card card">
       <div class="rail-head"><span>Courses</span><small>{{courses.length}}</small></div>
-      <div class="rail-search">
-        <input type="search" [(ngModel)]="courseSearch" placeholder="Filter courses…" aria-label="Filter courses" />
-      </div>
-      <div class="rail-list">
-        <button type="button" class="rail-item" *ngFor="let c of filteredCourses()" [class.on]="selectedCourse()===c" (click)="selectCourse(c)">
-          <span class="rail-text">
-            <strong>{{c}}</strong>
-          </span>
-          <span class="rail-badge">{{subjectCount(c)}}</span>
-        </button>
-        <div class="rail-empty" *ngIf="!filteredCourses().length">No courses match your search.</div>
+      <div class="rail-tools">
+        <div class="course-picker" (click)="$event.stopPropagation()">
+          <button class="course-picker-toggle" type="button"
+            (click)="toggleCourseMenu()"
+            [attr.aria-expanded]="courseMenuOpen()"
+            aria-haspopup="listbox"
+            aria-controls="adminCourseMenu">
+            <span class="cp-current">{{selectedCourse()}}</span>
+            <span class="cp-count">{{subjectCount(selectedCourse())}}</span>
+            <svg class="cp-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="course-menu" id="adminCourseMenu" role="listbox" aria-label="Select course" [class.open]="courseMenuOpen()">
+            <div class="course-menu-inner">
+              <div class="course-menu-list">
+                <button type="button" class="course-option" role="option"
+                  *ngFor="let c of courses"
+                  [class.on]="selectedCourse()===c"
+                  [attr.aria-selected]="selectedCourse()===c"
+                  (click)="selectCourseFromMenu(c)">
+                  <span class="co-name">{{c}}</span>
+                  <span class="rail-badge">{{subjectCount(c)}}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </aside>
 
@@ -44,19 +59,77 @@ type SemesterDraft = { semester: Semester; rows: SubjectDraftRow[] };
       </div>
 
       <div class="toolbar">
+        <div class="filter-row">
         <div class="filter-group">
           <span class="filter-label">Year level</span>
-          <div class="filter-tabs">
-            <button type="button" class="filter-tab" [class.on]="selectedYear()==='All'" (click)="selectedYear.set('All')">All <span class="ft-count">{{subjectCount(selectedCourse())}}</span></button>
-            <button type="button" class="filter-tab" *ngFor="let y of years" [class.on]="selectedYear()===y" (click)="selectedYear.set(y)">{{y}} <span class="ft-count">{{subjectCountByYear(selectedCourse(), y)}}</span></button>
+          <div class="filter-picker" (click)="$event.stopPropagation()">
+            <button class="picker-toggle" type="button"
+              (click)="toggleYearMenu()"
+              [attr.aria-expanded]="yearMenuOpen()"
+              aria-haspopup="listbox"
+              aria-controls="adminYearMenu">
+              <span class="picker-current">{{selectedYear()}}</span>
+              <span class="picker-count">{{selectedYear()==='All' ? subjectCount(selectedCourse()) : subjectCountByYear(selectedCourse(), selectedYear())}}</span>
+              <svg class="picker-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="picker-menu" id="adminYearMenu" role="listbox" aria-label="Filter by year level" [class.open]="yearMenuOpen()">
+              <div class="picker-menu-inner">
+                <div class="picker-menu-list">
+                  <button type="button" class="filter-option" role="option"
+                    [class.on]="selectedYear()==='All'"
+                    [attr.aria-selected]="selectedYear()==='All'"
+                    (click)="selectYear('All')">
+                    <span class="opt-label">All</span>
+                    <span class="opt-count">{{subjectCount(selectedCourse())}}</span>
+                  </button>
+                  <button type="button" class="filter-option" role="option"
+                    *ngFor="let y of years"
+                    [class.on]="selectedYear()===y"
+                    [attr.aria-selected]="selectedYear()===y"
+                    (click)="selectYear(y)">
+                    <span class="opt-label">{{y}}</span>
+                    <span class="opt-count">{{subjectCountByYear(selectedCourse(), y)}}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
         <div class="filter-group">
           <span class="filter-label">Semester</span>
-          <div class="filter-tabs">
-            <button type="button" class="filter-tab" [class.on]="selectedSemester()==='All'" (click)="selectedSemester.set('All')">All <span class="ft-count">{{subjectCount(selectedCourse())}}</span></button>
-            <button type="button" class="filter-tab" *ngFor="let s of semesters" [class.on]="selectedSemester()===s" (click)="selectedSemester.set(s)">{{s}} <span class="ft-count">{{countSemester(selectedCourse(), s)}}</span></button>
+          <div class="filter-picker" (click)="$event.stopPropagation()">
+            <button class="picker-toggle" type="button"
+              (click)="toggleSemesterMenu()"
+              [attr.aria-expanded]="semesterMenuOpen()"
+              aria-haspopup="listbox"
+              aria-controls="adminSemesterMenu">
+              <span class="picker-current">{{selectedSemester()}}</span>
+              <span class="picker-count">{{selectedSemester()==='All' ? subjectCount(selectedCourse()) : countSemester(selectedCourse(), selectedSemester())}}</span>
+              <svg class="picker-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="picker-menu" id="adminSemesterMenu" role="listbox" aria-label="Filter by semester" [class.open]="semesterMenuOpen()">
+              <div class="picker-menu-inner">
+                <div class="picker-menu-list">
+                  <button type="button" class="filter-option" role="option"
+                    [class.on]="selectedSemester()==='All'"
+                    [attr.aria-selected]="selectedSemester()==='All'"
+                    (click)="selectSemester('All')">
+                    <span class="opt-label">All</span>
+                    <span class="opt-count">{{subjectCount(selectedCourse())}}</span>
+                  </button>
+                  <button type="button" class="filter-option" role="option"
+                    *ngFor="let s of semesters"
+                    [class.on]="selectedSemester()===s"
+                    [attr.aria-selected]="selectedSemester()===s"
+                    (click)="selectSemester(s)">
+                    <span class="opt-label">{{s}}</span>
+                    <span class="opt-count">{{countSemester(selectedCourse(), s)}}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
+        </div>
         </div>
         <div class="search-box">
           <input type="search" [(ngModel)]="subjectSearch" placeholder="Search code or name…" aria-label="Search subjects" />
@@ -133,7 +206,7 @@ type SemesterDraft = { semester: Semester; rows: SubjectDraftRow[] };
         </div>
 
         <div class="bulk-note">
-          <span>Add several rows per semester — blank rows are ignored.</span>
+          <span>Add several rows per semester — blank rows are ignored. Type the code and name together, like <strong>CS301 - Data Structures</strong>.</span>
           <span class="bulk-total">{{draftTotal()}} subject{{draftTotal()===1?'':'s'}} ready</span>
         </div>
 
@@ -148,12 +221,11 @@ type SemesterDraft = { semester: Semester; rows: SubjectDraftRow[] };
             </header>
 
             <div class="draft-grid draft-grid-labels" aria-hidden="true">
-              <span>Code</span><span>Subject name</span><span>Description (optional)</span><span></span>
+              <span>Code and subject name</span><span>Description (optional)</span><span></span>
             </div>
 
             <div class="draft-grid" *ngFor="let row of sem.rows; let ri = index">
-              <input [(ngModel)]="row.code" [name]="'code_' + si + '_' + ri" placeholder="e.g. CS301" aria-label="Subject code" />
-              <input [(ngModel)]="row.name" [name]="'name_' + si + '_' + ri" placeholder="e.g. Data Structures" aria-label="Subject name" />
+              <input [(ngModel)]="row.entry" [name]="'entry_' + si + '_' + ri" placeholder="e.g. CS301 - Data Structures" aria-label="Subject code and name" />
               <input [(ngModel)]="row.description" [name]="'desc_' + si + '_' + ri" placeholder="Optional" aria-label="Description" />
               <button class="row-remove" type="button" (click)="removeRow(si, ri)" [disabled]="sem.rows.length === 1" aria-label="Remove subject row">✕</button>
             </div>
@@ -261,20 +333,33 @@ type SemesterDraft = { semester: Semester; rows: SubjectDraftRow[] };
     h3{margin:0 0 1rem;}
     .form { display:flex; flex-direction:column; gap:.7rem; }
     .btn-block { width:100%; }
-    .rail-card { padding:0; overflow:hidden; }
+    .rail-card { padding:0; overflow:visible; }
     .rail-head { display:flex; justify-content:space-between; align-items:center; padding:.85rem 1rem; font-size:.68rem; font-weight:700; letter-spacing:.09em; text-transform:uppercase; color:#8a98ac; border-bottom:1px solid #eef2f8; }
     .rail-head small { font-size:.7rem; font-weight:700; letter-spacing:0; color:#9aa8bb; }
-    .rail-search { padding:.6rem 1rem .2rem; max-width:460px; }
-    .rail-list { display:flex; flex-wrap:wrap; gap:.5rem; padding:.75rem 1rem 1rem; max-height:none; overflow:visible; }
-    .rail-item { display:inline-flex; align-items:center; justify-content:space-between; gap:.55rem; width:auto; padding:.5rem .75rem; border:1px solid #dbe6f5; border-radius:10px; background:#fff; text-align:left; cursor:pointer; transition:background .15s ease, border-color .15s ease; }
-    .rail-item:last-child { border-bottom:1px solid #dbe6f5; }
-    .rail-item:hover { background:#f5f9ff; border-color:#93c5fd; }
-    .rail-item.on { background:#eff6ff; border-color:#93c5fd; }
-    .rail-text { display:flex; flex-direction:column; min-width:0; flex:1; }
-    .rail-text strong { font-size:.85rem; color:#182f4c; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .rail-text small { font-size:.72rem; color:#8a98ac; margin-top:.1rem; }
-    .rail-item.on .rail-text strong { color:#2563eb; }
-    .rail-badge { flex:0 0 auto; min-width:22px; height:22px; padding:0 .35rem; border-radius:6px; display:grid; place-items:center; font-size:.7rem; font-weight:700; background:#eef3fb; color:#5b708c; }
+    .rail-tools { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; padding:.65rem 1rem .8rem; }
+    .course-picker { position:relative; flex:1 1 260px; max-width:360px; min-width:0; }
+    .course-picker-toggle { width:100%; display:flex; align-items:center; gap:.5rem; padding:.45rem .65rem; border:1px solid #d9e5f4; border-radius:9px; background:linear-gradient(180deg,#ffffff,#f8fbff); cursor:pointer; text-align:left; font:inherit; font-size:.8rem; font-weight:600; color:#334c6b; box-shadow:0 1px 2px rgba(15,35,70,.04); transition:border-color .18s ease, box-shadow .18s ease, background .18s ease; }
+    .course-picker-toggle:hover { border-color:#bfd7f5; box-shadow:0 6px 16px rgba(15,35,70,.08); }
+    .course-picker-toggle:focus-visible { outline:2px solid #93c5fd; outline-offset:2px; }
+    .course-picker-toggle[aria-expanded="true"] { border-color:#2563eb; background:linear-gradient(180deg,#f6faff,#edf5ff); box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+    .cp-current { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#10233d; }
+    .cp-count { flex:0 0 auto; min-width:22px; height:20px; padding:0 .35rem; border-radius:6px; display:grid; place-items:center; font-size:.66rem; font-weight:800; background:#eef3fb; color:#5b708c; font-variant-numeric:tabular-nums; transition:background .18s ease, color .18s ease; }
+    .course-picker-toggle[aria-expanded="true"] .cp-count { background:#dbeafe; color:#1d4ed8; }
+    .cp-caret { flex:0 0 auto; width:16px; height:16px; fill:none; stroke:#7b8da5; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transition:transform .28s cubic-bezier(.4,0,.2,1), stroke .18s ease; }
+    .course-picker-toggle[aria-expanded="true"] .cp-caret { transform:rotate(180deg); stroke:#1d4ed8; }
+    .course-menu { position:absolute; left:0; right:0; top:calc(100% + .35rem); z-index:40; display:grid; grid-template-rows:0fr; opacity:0; visibility:hidden; transform:translateY(-6px); border:1px solid #dbe6f5; border-radius:12px; background:#fff; box-shadow:0 20px 44px rgba(15,35,70,.16); overflow:hidden; transition:grid-template-rows .3s cubic-bezier(.4,0,.2,1), opacity .2s ease, transform .3s cubic-bezier(.4,0,.2,1), visibility .3s; }
+    .course-menu.open { grid-template-rows:1fr; opacity:1; visibility:visible; transform:none; }
+    .course-menu-inner { min-height:0; overflow:hidden; }
+    .course-menu-list { display:flex; flex-direction:column; gap:.12rem; padding:.32rem; max-height:280px; overflow-y:auto; }
+    .course-option { display:flex; align-items:center; justify-content:space-between; gap:.55rem; width:100%; padding:.48rem .55rem; border:1px solid transparent; border-radius:8px; background:none; cursor:pointer; text-align:left; font:inherit; transition:background .15s ease, border-color .15s ease; }
+    .course-option:hover { background:#f3f8ff; }
+    .course-option:focus-visible { outline:2px solid #93c5fd; outline-offset:-1px; }
+    .course-option.on { border-color:#2563eb; background:linear-gradient(180deg,#f2f7ff,#e8f1ff); }
+    .co-name { flex:1; min-width:0; font-size:.8rem; font-weight:600; color:#334c6b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .course-option.on .co-name { color:#10233d; }
+    .course-option.on .rail-badge { background:#2563eb; color:#fff; }
+    .rail-empty { padding:.55rem .55rem; font-size:.78rem; color:#8a98ac; }
+    .rail-badge { flex:0 0 auto; min-width:22px; height:22px; padding:0 .35rem; border-radius:6px; display:grid; place-items:center; font-size:.7rem; font-weight:700; background:#eef3fb; color:#5b708c; font-variant-numeric:tabular-nums; }
     .detail-card { padding:1.35rem 1.5rem; }
     .detail-head { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; margin-bottom:1.25rem; padding-bottom:1rem; border-bottom:1px solid #eef2f8; }
     .detail-head h2 { margin:.15rem 0 .3rem; font-size:1.35rem; letter-spacing:-.02em; color:#10233d; }
@@ -330,7 +415,7 @@ type SemesterDraft = { semester: Semester; rows: SubjectDraftRow[] };
 
     .modal-backdrop { position:fixed; inset:0; z-index:100; background:rgba(15,23,42,.55); display:grid; place-items:center; padding:1rem; }
     .modal { position:relative; width:min(460px,100%); padding:1.35rem; border-radius:14px; background:#fff; border:1px solid #e2e8f0; box-shadow:0 24px 60px rgba(15,23,42,.28); animation:modal-in .16s ease-out; }
-    .modal.modal-form { width:min(560px,95vw); border-radius:18px; border:1px solid #dbe6f5; box-shadow:0 30px 70px rgba(30,64,175,.16); }
+    .modal.modal-form { width:min(560px,95vw); border-radius:12px; border:1px solid #dbe3ee; box-shadow:0 24px 56px -16px rgba(15,23,42,.32); }
     .modal.modal-bulk { width:min(920px,96vw); max-height:90vh; display:flex; flex-direction:column; overflow:hidden; }
     .modal-bulk .modal-head { flex:0 0 auto; }
     .bulk-form { display:flex; flex-direction:column; gap:1rem; flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding-right:.2rem; overscroll-behavior:contain; }
@@ -347,7 +432,7 @@ type SemesterDraft = { semester: Semester; rows: SubjectDraftRow[] };
     .semester-title { display:flex; align-items:baseline; gap:.55rem; }
     .semester-title strong { font-size:.95rem; color:#10233d; }
     .semester-title span { font-size:.72rem; color:#8a98ac; font-weight:600; }
-    .draft-grid { display:grid; grid-template-columns:120px minmax(0,1.15fr) minmax(0,1fr) 34px; gap:.5rem; align-items:center; padding:.45rem 1rem; }
+    .draft-grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 34px; gap:.5rem; align-items:center; padding:.45rem 1rem; }
     .draft-grid-labels { padding-top:.55rem; padding-bottom:.2rem; }
     .draft-grid-labels span { font-size:.64rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:#8a98ac; }
     .draft-grid input { width:100%; min-width:0; padding:.5rem .65rem; border:1px solid #dbe6f5; border-radius:8px; font:inherit; font-size:.82rem; color:#18325c; background:#fff; }
@@ -357,9 +442,7 @@ type SemesterDraft = { semester: Semester; rows: SubjectDraftRow[] };
     .row-remove:hover:not(:disabled) { background:#fef2f2; border-color:#fca5a5; }
     .row-remove:disabled { opacity:.35; cursor:not-allowed; }
     .bulk-form .modal-actions { margin-top:.25rem; padding-top:1rem; border-top:1px solid #eef2f8; }
-    .modal.modal-form .modal-head { position:relative; overflow:hidden; background:linear-gradient(135deg,#eaf2ff 0%,#f5f9ff 100%); margin:-1.35rem -1.35rem 1rem; padding:1.25rem 1.35rem 1rem; border-radius:18px 18px 0 0; border-bottom:1px solid #dbe6f5; }
-    .modal.modal-form .modal-head::before { content:''; position:absolute; inset:0; background:radial-gradient(circle at 85% 20%, rgba(37,99,235,.12), transparent 45%), radial-gradient(circle at 10% 80%, rgba(14,165,233,.10), transparent 40%); pointer-events:none; }
-    .modal.modal-form .modal-head > * { position:relative; z-index:1; }
+    .modal.modal-form .modal-head { position:relative; overflow:hidden; background:#fff; margin:-1.35rem -1.35rem 1rem; padding:1.25rem 1.35rem 1rem; border-radius:12px 12px 0 0; border-bottom:1px solid #edf1f6; }
     .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:.9rem 1rem; }
     .field-full { grid-column:1 / -1; }
     .form-grid .field { display:flex; flex-direction:column; gap:.3rem; padding:.7rem .9rem; border:1px solid #dbe6f5; border-radius:12px; background:linear-gradient(180deg,#fbfdff,#ffffff); transition:border-color .18s ease, box-shadow .18s ease, background .18s ease; }
@@ -395,18 +478,33 @@ type SemesterDraft = { semester: Semester; rows: SubjectDraftRow[] };
     .btn-delete:hover:not(:disabled) { background:#b91c1c; border-color:#b91c1c; }
     .error { margin-top:.8rem; }
 
-    .rail-search input { width:100%; padding:.45rem .7rem; border:1px solid #dbe6f5; border-radius:8px; font:inherit; font-size:.8rem; background:#fff; color:#18325c; }
-    .rail-search input:focus { outline:0; border-color:#93c5fd; box-shadow:0 0 0 3px rgba(37,99,235,.12); }
     .toolbar { display:flex; flex-direction:column; gap:.75rem; margin-bottom:1rem; padding:.85rem 1rem; border:1px solid #e3ebf6; border-radius:12px; background:#f8fbff; }
+    .filter-row { display:flex; align-items:center; gap:.75rem 1.1rem; flex-wrap:wrap; }
+    .filter-row .filter-group { flex:1 1 300px; min-width:0; }
     .filter-group { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; }
     .filter-label { flex:0 0 auto; font-size:.66rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:#8a98ac; min-width:78px; }
-    .filter-tabs { display:flex; gap:.35rem; flex-wrap:wrap; flex:1; }
-    .filter-tab { display:inline-flex; align-items:center; gap:.35rem; padding:.35rem .7rem; border:1px solid #d7e2f0; border-radius:8px; background:#fff; font:inherit; font-size:.78rem; font-weight:600; color:#4b6c96; cursor:pointer; transition:background .15s ease, border-color .15s ease, color .15s ease; }
-    .filter-tab:hover { background:#f3f8ff; border-color:#93c5fd; }
-    .filter-tab.on { background:#2563eb; border-color:#2563eb; color:#fff; }
-    .ft-count { font-size:.68rem; font-weight:700; opacity:.85; background:rgba(255,255,255,.25); padding:.05rem .35rem; border-radius:999px; }
-    .filter-tab:not(.on) .ft-count { background:#eef3fb; color:#5b708c; }
-    .search-box { display:flex; }
+    .filter-picker { position:relative; flex:1 1 180px; min-width:0; max-width:320px; }
+    .picker-toggle { width:100%; display:flex; align-items:center; gap:.55rem; padding:.42rem .65rem; border:1px solid #d9e5f4; border-radius:10px; background:linear-gradient(180deg,#ffffff,#f8fbff); cursor:pointer; text-align:left; font:inherit; font-size:.8rem; font-weight:600; color:#334c6b; box-shadow:0 1px 2px rgba(15,35,70,.04); transition:border-color .18s ease, box-shadow .18s ease, background .18s ease; }
+    .picker-toggle:hover { border-color:#bfd7f5; box-shadow:0 6px 16px rgba(15,35,70,.08); }
+    .picker-toggle:focus-visible { outline:2px solid #93c5fd; outline-offset:2px; }
+    .picker-toggle[aria-expanded="true"] { border-color:#2563eb; background:linear-gradient(180deg,#f6faff,#edf5ff); box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+    .picker-current { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#10233d; }
+    .picker-count { flex:0 0 auto; min-width:22px; height:20px; padding:0 .35rem; border-radius:6px; display:grid; place-items:center; font-size:.66rem; font-weight:800; background:#eef3fb; color:#5b708c; font-variant-numeric:tabular-nums; transition:background .18s ease, color .18s ease; }
+    .picker-toggle[aria-expanded="true"] .picker-count { background:#dbeafe; color:#1d4ed8; }
+    .picker-caret { flex:0 0 auto; width:16px; height:16px; fill:none; stroke:#7b8da5; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transition:transform .28s cubic-bezier(.4,0,.2,1), stroke .18s ease; }
+    .picker-toggle[aria-expanded="true"] .picker-caret { transform:rotate(180deg); stroke:#1d4ed8; }
+    .picker-menu { position:absolute; left:0; right:0; top:calc(100% + .35rem); z-index:40; display:grid; grid-template-rows:0fr; opacity:0; visibility:hidden; transform:translateY(-6px); border:1px solid #dbe6f5; border-radius:12px; background:#fff; box-shadow:0 20px 44px rgba(15,35,70,.16); overflow:hidden; transition:grid-template-rows .3s cubic-bezier(.4,0,.2,1), opacity .2s ease, transform .3s cubic-bezier(.4,0,.2,1), visibility .3s; }
+    .picker-menu.open { grid-template-rows:1fr; opacity:1; visibility:visible; transform:none; }
+    .picker-menu-inner { min-height:0; overflow:hidden; }
+    .picker-menu-list { display:flex; flex-direction:column; gap:.12rem; padding:.32rem; max-height:280px; overflow-y:auto; }
+    .filter-option { display:flex; align-items:center; justify-content:space-between; gap:.5rem; width:100%; padding:.48rem .55rem; border:1px solid transparent; border-radius:8px; background:none; cursor:pointer; text-align:left; font:inherit; font-size:.79rem; font-weight:600; color:#334c6b; transition:background .15s ease, border-color .15s ease, color .15s ease; }
+    .filter-option:hover { background:#f3f8ff; }
+    .filter-option:focus-visible { outline:2px solid #93c5fd; outline-offset:-1px; }
+    .filter-option.on { border-color:#2563eb; background:linear-gradient(180deg,#f2f7ff,#e8f1ff); color:#10233d; }
+    .opt-label { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .opt-count { flex:0 0 auto; min-width:20px; height:19px; padding:0 .32rem; border-radius:6px; display:grid; place-items:center; font-size:.64rem; font-weight:800; background:#eef3fb; color:#5b708c; font-variant-numeric:tabular-nums; }
+    .filter-option.on .opt-count { background:#2563eb; color:#fff; }
+    .search-box { display:flex; width:100%; max-width:280px; }
     .search-box input { width:100%; padding:.45rem .7rem; border:1px solid #dbe6f5; border-radius:8px; font:inherit; font-size:.82rem; background:#fff; color:#18325c; }
     .search-box input:focus { outline:0; border-color:#93c5fd; box-shadow:0 0 0 3px rgba(37,99,235,.12); }
     .state { text-align:center; padding:1.5rem 1rem; }
@@ -443,14 +541,15 @@ type SemesterDraft = { semester: Semester; rows: SubjectDraftRow[] };
     .sr-meta { display:flex; gap:.35rem; flex:0 0 auto; }
     .meta-chip { font-size:.62rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; padding:.12rem .42rem; border-radius:5px; background:#eef4fe; color:#3563a8; border:1px solid #dbe6f5; }
     .meta-chip.sem { background:#e0f2fe; color:#075985; border-color:#bae6fd; }
-    @media (max-width: 900px) { .layout{gap:.85rem;} .filter-group{flex-direction:column;align-items:flex-start;} .filter-label{min-width:0;} }
+    @media (max-width: 900px) { .layout{gap:.85rem;} .filter-row{flex-wrap:nowrap;gap:.5rem;} .filter-row .filter-group{flex:1 1 0;} .filter-group{flex-direction:column;align-items:flex-start;gap:.3rem;flex-wrap:nowrap;} .filter-label{min-width:0;} .filter-picker{width:100%;max-width:none;} }
+    @media (max-width: 520px) { .filter-row{flex-wrap:wrap;} .filter-row .filter-group{flex:1 1 100%;} }
     @media (max-width: 600px) { .subject-row{flex-direction:column;align-items:flex-start;gap:.5rem;} .sr-meta{width:100%;} .toolbar{padding:.7rem .8rem;} }
     @media (max-width: 760px) {
       .bulk-context { grid-template-columns:1fr; }
-      .draft-grid { grid-template-columns:1fr 1fr 34px; }
+      .draft-grid { grid-template-columns:1fr 34px; }
       .draft-grid-labels { display:none; }
-      .draft-grid input:nth-child(3) { grid-column:1 / 3; grid-row:2; }
-      .draft-grid .row-remove { grid-column:3; grid-row:1; }
+      .draft-grid input:nth-child(2) { grid-column:1 / 2; grid-row:2; }
+      .draft-grid .row-remove { grid-column:2; grid-row:1; }
       .semester-head { align-items:flex-start; flex-direction:column; }
     }
     @media (max-width: 560px) { .target{flex-direction:column;align-items:flex-start;gap:.5rem;} .modal-actions{flex-direction:column-reverse;} .modal-actions .btn{width:100%;} }
@@ -463,10 +562,12 @@ export class AdminSubjectsComponent implements OnInit {
   selectedCourse = signal<string>('');
   selectedYear = signal<string>('All');
   selectedSemester = signal<string>('All');
-  courseSearch = signal('');
   subjectSearch = signal('');
   formOpen = signal(false);
   menuOpen = signal<string | null>(null);
+  yearMenuOpen = signal(false);
+  semesterMenuOpen = signal(false);
+  courseMenuOpen = signal(false);
   editTarget = signal<Subject | null>(null);
   editSaving = signal(false);
   editError = signal('');
@@ -484,11 +585,6 @@ export class AdminSubjectsComponent implements OnInit {
       items: [...ym.values()].flat(),
       years: Array.from(ym.entries()).map(([year, items]) => ({ year, items: items.sort((a, b) => a.code.localeCompare(b.code)) })).sort((a, b) => a.year.localeCompare(b.year)),
     })).sort((a, b) => a.course.localeCompare(b.course));
-  });
-  filteredCourses = computed(() => {
-    const q = this.courseSearch().trim().toLowerCase();
-    if (!q) return this.courses;
-    return this.courses.filter(c => c.toLowerCase().includes(q));
   });
   filteredSubjects = computed(() => {
     const course = this.selectedCourse();
@@ -528,7 +624,11 @@ export class AdminSubjectsComponent implements OnInit {
   bulk = { course: COURSES[0], yearLevel: YEAR_LEVELS[0] };
   draft: SemesterDraft[] = [];
   constructor(private data: DataService, private auth: AuthService) {}
-  async ngOnInit() { await this.loadCourses(); await this.load(); if (this.courses.length) this.selectCourse(this.courses[0]); }
+  async ngOnInit() {
+    await this.loadCourses();
+    await this.load();
+    if (this.courses.length) this.selectCourse(this.courses[0]);
+  }
   async loadCourses() {
     try {
       const list = await this.data.getCourses();
@@ -548,13 +648,22 @@ export class AdminSubjectsComponent implements OnInit {
   }
   closeForm() { if (!this.saving()) this.formOpen.set(false); }
   private blankRows(count: number): SubjectDraftRow[] {
-    return Array.from({ length: count }, () => ({ code: '', name: '', description: '' }));
+    return Array.from({ length: count }, () => ({ entry: '', description: '' }));
   }
   private rowHasData(row: SubjectDraftRow) {
-    return !!(row.code.trim() || row.name.trim() || row.description.trim());
+    return !!(row.entry.trim() || row.description.trim());
+  }
+  /** Splits "CS301 - Data Structures" into code and name. */
+  private parseEntry(raw: string): { code: string; name: string } {
+    const text = raw.trim().replace(/\s+/g, ' ');
+    const sep = text.match(/^(.+?)\s+[-–—:|]\s+(.+)$/);
+    if (sep) return { code: sep[1].trim(), name: sep[2].trim() };
+    const space = text.match(/^(\S+)\s+(.+)$/);
+    if (space) return { code: space[1].trim(), name: space[2].trim() };
+    return { code: text, name: '' };
   }
   addRow(semesterIndex: number) {
-    this.draft[semesterIndex]?.rows.push({ code: '', name: '', description: '' });
+    this.draft[semesterIndex]?.rows.push({ entry: '', description: '' });
   }
   removeRow(semesterIndex: number, rowIndex: number) {
     const semester = this.draft[semesterIndex];
@@ -569,16 +678,19 @@ export class AdminSubjectsComponent implements OnInit {
   async create() {
     const entries = this.draft.flatMap(semester => semester.rows
       .filter(row => this.rowHasData(row))
-      .map(row => ({
-        semester: semester.semester,
-        code: row.code.trim(),
-        name: row.name.trim(),
-        description: row.description.trim(),
-      })));
+      .map(row => {
+        const parsed = this.parseEntry(row.entry);
+        return {
+          semester: semester.semester,
+          code: parsed.code,
+          name: parsed.name,
+          description: row.description.trim(),
+        };
+      }));
 
     if (!entries.length) { this.error.set('Add at least one subject before saving.'); return; }
     if (entries.some(entry => !entry.code || !entry.name)) {
-      this.error.set('Every subject row needs a code and a name. Complete the row or remove it.');
+      this.error.set('Every row needs a code and a subject name, like "CS301 - Data Structures". Complete the row or remove it.');
       return;
     }
 
@@ -629,6 +741,17 @@ export class AdminSubjectsComponent implements OnInit {
     this.selectedSemester.set('All');
     this.subjectSearch.set('');
   }
+  toggleCourseMenu() {
+    const next = !this.courseMenuOpen();
+    this.courseMenuOpen.set(next);
+    this.yearMenuOpen.set(false);
+    this.semesterMenuOpen.set(false);
+    this.menuOpen.set(null);
+  }
+  selectCourseFromMenu(c: string) {
+    this.selectCourse(c);
+    this.courseMenuOpen.set(false);
+  }
   subjectCountByYear(name: string, year: string) {
     return this.subjects().filter(s => s.course === name && s.yearLevel === year).length;
   }
@@ -645,7 +768,30 @@ export class AdminSubjectsComponent implements OnInit {
     const years = [...new Set(this.subjects().filter(s => s.course === name).map(s => s.yearLevel))].sort();
     return years.map(y => ({ year: y, items: this.subjects().filter(s => s.course === name && s.yearLevel === y).sort((a, b) => a.code.localeCompare(b.code)) }));
   }
+  toggleYearMenu() {
+    const next = !this.yearMenuOpen();
+    this.yearMenuOpen.set(next);
+    this.semesterMenuOpen.set(false);
+    this.courseMenuOpen.set(false);
+  }
+  toggleSemesterMenu() {
+    const next = !this.semesterMenuOpen();
+    this.semesterMenuOpen.set(next);
+    this.yearMenuOpen.set(false);
+    this.courseMenuOpen.set(false);
+  }
+  selectYear(value: string) {
+    this.selectedYear.set(value);
+    this.yearMenuOpen.set(false);
+  }
+  selectSemester(value: string) {
+    this.selectedSemester.set(value);
+    this.semesterMenuOpen.set(false);
+  }
   toggleMenu(id: string) {
+    this.yearMenuOpen.set(false);
+    this.semesterMenuOpen.set(false);
+    this.courseMenuOpen.set(false);
     this.menuOpen.update(current => current === id ? null : id);
   }
   openEdit(s: Subject) {
@@ -715,11 +861,19 @@ export class AdminSubjectsComponent implements OnInit {
   }
 
   @HostListener('document:click')
-  onDocumentClick() { this.menuOpen.set(null); }
+  onDocumentClick() {
+    this.menuOpen.set(null);
+    this.yearMenuOpen.set(false);
+    this.semesterMenuOpen.set(false);
+    this.courseMenuOpen.set(false);
+  }
 
   @HostListener('document:keydown.escape')
   onEscape() {
     this.menuOpen.set(null);
+    this.yearMenuOpen.set(false);
+    this.semesterMenuOpen.set(false);
+    this.courseMenuOpen.set(false);
     if (this.editTarget()) this.closeEdit();
     if (this.pendingDelete()) this.cancelDelete();
     if (this.formOpen()) this.closeForm();

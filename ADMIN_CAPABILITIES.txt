@@ -1,0 +1,302 @@
+ACADSYNC ADMIN - WHAT THE ADMIN CAN DO
+Updated: December 12, 2026
+Plain-text capability list (English)
+
+This is a short, action-focused list of everything an administrator can
+do in the AcadSync Admin Portal. For full details, field rules, and
+validation messages, see ADMIN_FUNCTIONS.txt.
+
+====================================================================
+1. VIEW THE DASHBOARD
+====================================================================
+
+See the student overview
+- See the total number of registered students.
+- See how many students match the current filters.
+- See how many accounts are suspended.
+- See the count of students in each course.
+- See the count of students in each year level.
+
+Filter the overview
+- Choose a Course from a dropdown.
+- Choose a Year Level from a dropdown.
+- Clear both filters with one Reset button.
+- All counts, bars, and the student list update immediately.
+
+Browse registered students
+- See every registered student in a list.
+- Students are organized by the last three digits of the Student ID
+  (701, 702, 703, and so on).
+- Click any student row to open that student's profile.
+
+====================================================================
+2. MANAGE STUDENT ACCOUNTS
+====================================================================
+
+View the student directory
+- See every registered student in one list.
+- See each student's photo or initials, name, Student ID, email,
+  course, year level, section, and suspension status.
+
+Find students
+- Search by name, Student ID, email, course, year level, or section.
+- Filter by course.
+- Filter by year level.
+- Filter by section.
+- Filter by status: Suspended Accounts or Not Suspended.
+- Refresh the list at any time.
+
+Organize students
+- The directory is always sorted by the last three digits of the
+  Student ID.
+- There is no manual grouping control; the sorted order is fixed.
+
+Open a student record
+- Click any row to open a detail window for that student.
+- See the student's name, Student ID, Gmail, course, year level,
+  section, join date, and current status.
+- See the suspension reason when the account is suspended.
+- Click "Open full profile" to go to the full student profile page.
+
+Moderate accounts
+- Suspend a student who is not suspended.
+- Lift the suspension of a suspended student.
+- See how many students are shown out of the total.
+
+====================================================================
+3. SUSPEND AND LIFT SUSPENSION
+====================================================================
+
+Suspend a student
+- Click a student row, then click Suspend.
+- The dialog shows the student's name and Student ID.
+- Type a suspension reason of at least 10 characters.
+- A live counter shows how close the reason is to the minimum.
+- The Suspend button reports a clear error when the reason is too short.
+- A success dialog appears after the account is suspended.
+
+Lift a suspension
+- Click a suspended student's row, then click Lift suspension.
+- A confirmation asks: "Are you sure you want to lift suspension?"
+- Choose Yes to confirm or Cancel to keep the account suspended.
+- A success dialog appears after the suspension is lifted.
+
+====================================================================
+4. INSPECT ONE STUDENT
+====================================================================
+
+Read personal information
+- See Student ID, course, year level, section, role, and join date.
+- See the current account status (Suspended or Not suspended).
+- Read the student's bio, if provided.
+- Read the suspension reason, if suspended.
+
+Track progress
+- See the student's overall completion percentage in a donut chart.
+- See completion percentage for each subject in a bar chart.
+- See completed versus total tasks per subject.
+
+Review activity
+- See every task with its subject, due date, and status
+  (Done, Late, or Open).
+- See every note with its subject code, title, and update date.
+
+Secure the account
+- See the student's contact email.
+- Set a new password for the student. The password must be 8 to 128
+  characters and must match the confirmation field.
+- Send a password reset email to accounts that do not use a Student ID.
+- Read clear error messages when an action cannot be completed.
+
+Moderate from the profile
+- Suspend the student with a reason of at least 10 characters.
+- Lift the suspension.
+
+====================================================================
+5. MANAGE COURSES
+====================================================================
+
+Create courses
+- Add a course with a name, description, and theme color.
+- Add the default starter courses in one click when the list is empty.
+
+Browse courses
+- See every course with its description and student count per year.
+- Search courses by name.
+- Refresh the course list.
+
+Inspect enrollment
+- Open a course to see the total number of enrolled students.
+- Select a year level to see its student count.
+- Select a section to see the students in that section.
+- Open any student from the course view.
+
+Edit courses
+- Change the course name.
+- Change the description.
+- Change the theme color.
+- Save or cancel the changes.
+
+Delete courses
+- Delete a course after confirming the action.
+- See a success message when the course is removed.
+- See an error message if deletion fails.
+
+====================================================================
+6. BUILD THE CURRICULUM
+====================================================================
+
+Browse the curriculum
+- Select a course from the course rail.
+- See the total number of subjects for that course.
+- See how many subjects belong to the 1st Semester and 2nd Semester.
+- Filter subjects by year level.
+- Filter subjects by semester.
+- Search subjects by code or name.
+- See subjects grouped by year level and semester.
+- See counts for each year level, semester, and group.
+
+Add subjects
+- Open the bulk add dialog.
+- Choose the course and year level.
+- Add one or more subjects to the 1st Semester.
+- Add one or more subjects to the 2nd Semester.
+- Enter a code, name, and optional description for each subject.
+- Add or remove subject rows before saving.
+- See how many subjects will be created.
+- See how many already exist for the selected course, year, and
+  semester.
+- Save all rows in one action.
+
+Validate subject entries
+- Prevent saving when no rows contain data.
+- Prevent saving when a row is missing a code or name.
+- Prevent duplicate codes within the same semester.
+- Prevent codes that already exist for the same course, year, and
+  semester.
+- See the error inside the dialog and correct it before saving.
+
+Edit and delete subjects
+- Edit a subject's code, name, year level, semester, and description.
+- Delete a subject after confirming the action.
+
+====================================================================
+7. READ NOTIFICATIONS
+====================================================================
+
+Use the notification bell
+- See the unread notification count on the bell.
+- Open the notification panel from the top bar.
+- Each notification states what it is for, such as
+  "New student registration", followed by the student's name and
+  Student ID.
+- Click a notification to open the related student profile.
+- Click "Mark all as read" to clear every unread notification.
+- Refresh the alert panel at any time.
+
+====================================================================
+8. MANAGE THE ADMIN ACCOUNT
+====================================================================
+
+Edit the admin profile
+- Upload a new profile photo and preview it before saving.
+- Change the display name.
+- Change the title, such as "Platform Administrator".
+- Save the profile changes.
+- See a success message after saving.
+
+Review account information
+- See the display name.
+- See the member-since date.
+- See the role (Administrator).
+- See the email address.
+- See the account UID.
+
+Change the admin password
+- Enter the current password.
+- Enter a new password of at least 6 characters.
+- Confirm the new password.
+- Show or hide each password field.
+- Update the password.
+- See a message when a fresh login is required.
+
+====================================================================
+9. USE THE PORTAL-WIDE TOOLS
+====================================================================
+
+Navigate the portal
+- Open the Dashboard.
+- Open the Student Directory.
+- Open Courses.
+- Open Subjects and Curriculum.
+- Open Admin Settings.
+- See the current page highlighted in the sidebar.
+
+Use the notification bell
+- See the unread notification count.
+- Open the notification panel.
+- Click a notification to jump to the student it refers to.
+- Mark all notifications as read.
+- Refresh the notification panel.
+
+Use the profile menu
+- Open "My Profile" to reach Admin Settings.
+- Log out of the admin account.
+
+Read the footer
+- See the copyright year and university name.
+- See the live Philippine date and time.
+
+====================================================================
+10. LIMITS AND PREREQUISITES
+====================================================================
+
+Set student password
+- Requires the adminSetStudentPassword Cloud Function.
+- Requires the project to be on the Blaze plan.
+- The function is not deployed yet, so the page reports that the
+  service is unavailable.
+
+Send password reset email
+- Works only for accounts without a Student ID.
+- Hidden for Student ID accounts by design.
+
+Upload profile photos
+- Requires Firebase Storage to be initialized.
+- Requires the storage rules to be deployed.
+
+Delete records
+- Deleting a course or subject removes only that record.
+- It does not cascade to related subjects, tasks, or notes.
+
+====================================================================
+11. RELATED FILES
+====================================================================
+
+Detailed function reference:
+  ADMIN_FUNCTIONS.txt
+
+Admin layout and portal tools:
+  src/app/features/admin/layout/admin-layout.component.ts
+
+Admin Dashboard:
+  src/app/features/admin/dashboard/admin-dashboard.component.ts
+
+Student Directory:
+  src/app/features/admin/directory/admin-directory.component.ts
+
+Student Profile:
+  src/app/features/admin/students/admin-student-profile.component.ts
+
+Courses:
+  src/app/features/admin/courses/admin-courses.component.ts
+
+Subjects and Curriculum:
+  src/app/features/admin/subjects/admin-subjects.component.ts
+
+Admin Settings:
+  src/app/features/admin/settings/admin-settings.component.ts
+
+====================================================================
+END OF DOCUMENT
+====================================================================

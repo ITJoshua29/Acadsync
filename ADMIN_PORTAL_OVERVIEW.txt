@@ -1,0 +1,284 @@
+ACADSYNC ADMIN PORTAL - OVERVIEW
+Updated: December 12, 2026
+Plain-text overview (English)
+
+This is a short structural summary of the admin portal. For the full
+action list see ADMIN_CAPABILITIES.txt, and for complete details see
+ADMIN_FUNCTIONS.txt.
+
+====================================================================
+1. LAYOUT AND STRUCTURE
+====================================================================
+
+Shell
+- The admin shell is a fixed full-height layout.
+- The page area scrolls internally so the footer stays pinned.
+
+Top bar
+- Shows the current page title.
+- Shows a short success message after an action succeeds.
+- Contains the notification bell.
+- Contains the profile menu with "My Profile" and "Log Out".
+- There is no page search box in the top bar.
+
+Left navigation
+- Dashboard
+- Student Directory
+- Courses
+- Subjects and Curriculum
+- Admin Settings
+
+Footer
+- Height is 40 pixels and stays pinned to the bottom.
+- Background is a dark navy gradient from #172554 to #1e3a8a to
+  #1e40af.
+- Left side: the year and University of Science and Technology in
+  Southern Philippines.
+- Right side: live Philippine date and time (Asia/Manila), updated
+  every second.
+- Content is padded so the footer never hides page content.
+
+Mobile breakpoints
+- At 900 pixels and below the sidebar collapses and the shell becomes
+  one column.
+- At 640 pixels and below the university name truncates and the time
+  hides.
+
+====================================================================
+2. ADMIN ROUTES
+====================================================================
+
+/admin/dashboard      View registered students and filter by course/year.
+/admin/directory      Browse and moderate student accounts.
+/admin/students/:uid  Open one student's full profile.
+/admin/courses        Manage course offerings.
+/admin/subjects       Build the subject curriculum.
+/admin/settings       Manage the admin's own profile and password.
+
+====================================================================
+3. DASHBOARD
+====================================================================
+
+Summary cards
+- Total registered students.
+- Number of students matching the current filters.
+- Number of suspended accounts.
+
+Filters
+- Course dropdown.
+- Year level dropdown.
+- Reset filters button.
+- Every count, bar, and list updates immediately after a change.
+
+Breakdowns
+- Students by course (bar chart).
+- Students by year level (bar chart).
+
+Student list
+- Sorted by the last three digits of the Student ID.
+- Each row shows name, Student ID, course, year level, section, and
+  status.
+- Clicking a row opens the student's full profile.
+
+====================================================================
+4. STUDENT DIRECTORY
+====================================================================
+
+Filters
+- Search by name, Student ID, email, course, year level, or section.
+- Course, year level, section, and status filters.
+- Status options are Suspended Accounts and Not Suspended.
+- Refresh button.
+
+Sort order
+- Always sorted by the last three digits of the Student ID, then name.
+- There is no Group by control.
+
+Table columns
+- Student: photo or initials, name, ID tail tag, Student ID, email.
+- Program: course, year level, section.
+- Account: Suspended or Not suspended pill.
+- Details: opens the student detail window.
+
+Student detail window
+- Shows the student's name, Student ID, Gmail, course, year level,
+  section, join date, and status.
+- Shows the suspension reason when suspended.
+- Open full profile link.
+- Suspend button when not suspended.
+- Lift suspension button when suspended.
+
+Suspend dialog
+- Shows the student's name and Student ID.
+- Requires a reason of at least 10 characters with a live counter.
+- Shows a success dialog after suspending.
+
+Lift suspension dialog
+- Asks "Are you sure you want to lift suspension?"
+- Yes confirms; Cancel keeps the account suspended.
+- Shows a success dialog after lifting.
+
+====================================================================
+5. STUDENT PROFILE
+====================================================================
+
+Header
+- Back link to the directory, photo or initials, name, email, and a
+  status badge (Suspended or Not suspended).
+
+Personal information
+- Student ID, course, year level, section, role, join date, status,
+  bio, and suspension reason when suspended.
+
+Moderation
+- Suspend with a reason of at least 10 characters.
+- Lift suspension.
+- No approval button; new accounts are active immediately.
+
+Account security
+- Contact email.
+- Set new password (needs the adminSetStudentPassword function).
+- Send password reset link for accounts without a Student ID.
+
+Analytics and activity
+- Completion donut chart.
+- Per-subject completion bars.
+- Task list and note list.
+
+====================================================================
+6. COURSES
+====================================================================
+
+Add a course
+- Name (required), description, and theme color.
+- Add starter courses in one click when the list is empty.
+
+Course list
+- Search by name and refresh the list.
+- See student counts per year.
+- Open a course to inspect enrollment by year and section.
+- Edit or delete a course.
+
+Deleting a course removes only the course record. It does not cascade
+to subjects, tasks, or notes.
+
+====================================================================
+7. SUBJECTS AND CURRICULUM
+====================================================================
+
+Course rail
+- Lists courses with a filter box and a subject count per course.
+
+Curriculum detail
+- Summary of total subjects, 1st semester, and 2nd semester.
+- Add Subject opens the bulk-add dialog.
+
+Filters
+- Year level tabs with counts.
+- Semester tabs with counts.
+- Search by subject code or name.
+
+Subject list
+- Grouped by year level and semester.
+- Each subject shows code, name, description, and a three-dot menu.
+- Edit or delete a subject from the menu.
+
+Bulk add validation
+- At least one row must contain data.
+- Every row needs a code and a name.
+- Duplicate codes in the same semester are rejected.
+- Codes that already exist for the course, year, and semester are
+  rejected.
+
+====================================================================
+8. NOTIFICATIONS AND PROFILE
+====================================================================
+
+Notification bell
+- Shows the unread count.
+- Each alert states what it is for, such as "New student registration",
+  followed by the student's name and Student ID.
+- Clicking an alert opens the related student profile.
+- "Mark all as read" clears every unread alert.
+- Refresh reloads the alert panel.
+
+Profile menu
+- My Profile opens Admin Settings.
+- Log Out signs the admin out.
+
+Admin ID
+- Admin Settings shows a 10-digit Admin ID derived from the account UID.
+- The admin sign-in screen has a "Forgot Admin ID?" link. Enter the
+  administrator email and the Admin ID is emailed to that address.
+- The Admin ID is not a password. Signing in still uses the
+  administrator email and password.
+
+====================================================================
+9. DATA, RULES, AND SETUP
+====================================================================
+
+Firestore
+- Rules are written in firestore.rules and deployed.
+- Students sign in with an 8- or 10-digit Student ID through a
+  synthetic address under students.acadsync.app.
+- The real Gmail address is kept privately in the user record.
+- Task records are protected by ownership rules.
+- Student and Admin ID recovery use studentLookups and adminLookups.
+  Each document ID is a SHA-256 hash of the email, the collection cannot
+  be listed, and a single document can be read only by its exact key.
+
+Storage
+- storage.rules is written but not deployed.
+- Firebase Storage must be initialized in the console before photo
+  uploads work.
+
+Cloud Functions
+- adminSetStudentPassword is not deployed yet.
+- Deploying functions requires the project to be on the Blaze plan.
+
+====================================================================
+10. ACCOUNT STATES
+====================================================================
+
+Active (stored as "approved")
+- Full access to the student portal.
+- Every new registration starts active, so no admin approval is
+  required.
+
+Suspended
+- Blocked from the student portal.
+- Admin can lift the suspension; the account returns to active and the
+  reason is cleared.
+
+Legacy pending
+- Kept only for older records.
+- The current interface has no approval step.
+
+====================================================================
+11. QUICK REFERENCES
+====================================================================
+
+Admin layout
+  src/app/features/admin/layout/admin-layout.component.ts
+
+Admin dashboard
+  src/app/features/admin/dashboard/admin-dashboard.component.ts
+
+Admin directory
+  src/app/features/admin/directory/admin-directory.component.ts
+
+Student profile
+  src/app/features/admin/students/admin-student-profile.component.ts
+
+Shared footer
+  src/app/shared/footer-bar.component.ts
+
+Firestore rules
+  firestore.rules
+
+Footer gradient
+  #172554 to #1e3a8a to #1e40af
+
+====================================================================
+END OF DOCUMENT
+====================================================================

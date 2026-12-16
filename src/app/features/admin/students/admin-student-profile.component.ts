@@ -3,8 +3,6 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataService } from '../../../core/services/data.service';
-import { AuthService } from '../../../core/services/auth.service';
-import { NoticeService } from '../../../core/services/notice.service';
 import { StudentProfile, Task, Note, Subject } from '../../../core/models';
 
 @Component({
@@ -12,105 +10,104 @@ import { StudentProfile, Task, Note, Subject } from '../../../core/models';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
-  <div class="head">
-    <a class="back" routerLink="/admin/directory">← Back to Student Directory</a>
-    <div class="title-row">
-      <span class="avatar lg"><img *ngIf="student()?.photoURL" [src]="student()?.photoURL" [alt]="student()?.displayName" /><span *ngIf="!student()?.photoURL">{{initials(student()?.displayName || '')}}</span></span>
-      <div>
-        <h1>{{student()?.displayName || 'Loading...'}}</h1>
-        <p class="muted">{{student()?.email}}</p>
+  <a class="back" routerLink="/admin/directory">← Back to Student Directory</a>
+
+  <section class="profile-hero" *ngIf="student() as s">
+    <div class="hero-main">
+      <div class="hero-avatar">
+        <div class="avatar">
+          <img *ngIf="s.photoURL" [src]="s.photoURL" [alt]="s.displayName" />
+          <ng-container *ngIf="!s.photoURL">{{initials(s.displayName)}}</ng-container>
+        </div>
       </div>
-      <div class="status-wrap" *ngIf="student()">
-        <span class="badge" [ngClass]="student()?.status">{{student()?.status}}</span>
+      <div class="hero-copy">
+        <p class="eyebrow">Student Profile</p>
+        <h1>{{s.displayName}}</h1>
+        <div class="hero-meta">
+          <span class="id-chip"><span class="id-label">Student ID</span>{{s.studentId || '—'}}</span>
+          <span class="meta-pill">{{s.course}}</span>
+          <span class="meta-pill">{{s.yearLevel}}</span>
+          <span class="meta-pill">Section {{s.section}}</span>
+        </div>
+        <p class="hero-email">{{s.email}}</p>
       </div>
     </div>
-  </div>
+    <div class="hero-side">
+      <span class="status-chip" [ngClass]="s.status">{{statusLabel(s.status)}}</span>
+      <span class="member">Joined {{joined(s.createdAt)}}</span>
+    </div>
+  </section>
 
   <div class="card" *ngIf="loading()"><div class="empty">Loading student profile...</div></div>
 
   <ng-container *ngIf="student() as s">
     <div class="grid">
       <section class="card panel">
-        <div class="panel-head"><h3>Personal Information</h3></div>
+        <header class="panel-head">
+          <span class="panel-icon blue" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c0-3.4 3.1-5.6 7-5.6s7 2.2 7 5.6"/></svg>
+          </span>
+          <div class="panel-copy">
+            <h2>Personal Information</h2>
+            <p>Identity and academic details of this student.</p>
+          </div>
+          <div class="panel-actions">
+            <button class="btn btn-danger btn-sm" *ngIf="s.status!=='suspended'" (click)="openSuspend()">Suspend</button>
+            <button class="btn btn-outline btn-sm" *ngIf="s.status==='suspended'" (click)="openLift()">Lift Suspension</button>
+            <button class="btn btn-danger btn-sm" type="button" (click)="openDelete()">Delete account</button>
+          </div>
+        </header>
         <div class="detail-grid">
-          <div class="detail-item"><span class="k">Student ID</span><strong>{{s.studentId || '—'}}</strong></div>
+          <div class="detail-item highlight"><span class="k">Student ID</span><strong class="uid">{{s.studentId || '—'}}</strong></div>
           <div class="detail-item"><span class="k">Course</span><strong>{{s.course}}</strong></div>
           <div class="detail-item"><span class="k">Year Level</span><strong>{{s.yearLevel}}</strong></div>
           <div class="detail-item"><span class="k">Section</span><strong>{{s.section}}</strong></div>
           <div class="detail-item"><span class="k">Role</span><strong>{{s.role}}</strong></div>
           <div class="detail-item"><span class="k">Joined</span><strong>{{joined(s.createdAt)}}</strong></div>
-          <div class="detail-item"><span class="k">Status</span><span class="badge" [ngClass]="s.status">{{s.status}}</span></div>
-        </div>
-        <div class="bio-block" *ngIf="s.bio">
-          <span class="k">Bio</span>
-          <p>{{s.bio}}</p>
         </div>
         <div class="bio-block" *ngIf="s.suspensionReason">
           <span class="k">Suspension Reason</span>
           <p class="error-text">{{s.suspensionReason}}</p>
         </div>
-        <div class="actions">
-          <button class="btn btn-outline btn-sm" *ngIf="s.status==='pending'" (click)="approve()">Approve</button>
-          <button class="btn btn-danger btn-sm" *ngIf="s.status!=='suspended'" (click)="openSuspend()">Suspend</button>
-          <button class="btn btn-outline btn-sm" *ngIf="s.status==='suspended'" (click)="lift()">Lift Suspension</button>
-        </div>
       </section>
 
       <section class="card panel">
-        <div class="panel-head"><div><h3>Progress Analytics</h3></div></div>
-        <div class="analytics" *ngIf="subjectProgress().length; else noAnalytics">
-          <div class="donut-wrap">
-            <svg viewBox="0 0 120 120" class="donut">
-              <circle cx="60" cy="60" r="46" class="donut-bg"/>
-              <circle cx="60" cy="60" r="46" class="donut-fg" [attr.stroke]="progressColor(overallPct())" [attr.stroke-dashoffset]="donutOffset()"/>
-              <text x="60" y="58" text-anchor="middle" class="donut-text">{{overallPct()}}%</text>
-              <text x="60" y="72" text-anchor="middle" class="donut-sub">Overall</text>
-            </svg>
+        <header class="panel-head">
+          <span class="panel-icon emerald" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 20V9"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>
+          </span>
+          <div class="panel-copy">
+            <h2>Progress Overview</h2>
+            <p>Task completion across enrolled subjects.</p>
           </div>
-          <div class="bars">
-            <div class="bar" *ngFor="let p of subjectProgress()">
-              <div class="bar-top"><span>{{p.code}}</span><span>{{p.pct}}% ({{p.done}}/{{p.total}})</span></div>
-              <div class="track"><div class="fill" [style.width.%]="p.pct" [style.background]="progressColor(p.pct)"></div></div>
+        </header>
+        <div class="analytics" *ngIf="subjectProgress().length; else noAnalytics">
+          <div class="overall-card">
+            <span class="overall-label">Overall completion</span>
+            <span class="overall-pct">{{overallPct()}}%</span>
+            <div class="overall-track"><div class="overall-fill" [style.width.%]="overallPct()"></div></div>
+          </div>
+          <div class="subject-cards">
+            <div class="subject-card" *ngFor="let p of subjectProgress()">
+              <div class="sub-head"><span class="sub-code">{{p.code}}</span><span class="sub-pct">{{p.pct}}%</span></div>
+              <div class="sub-bar"><div class="sub-fill" [style.width.%]="p.pct" [style.background]="progressColor(p.pct)"></div></div>
+              <div class="sub-meta">{{p.done}} of {{p.total}} tasks done</div>
             </div>
           </div>
         </div>
         <ng-template #noAnalytics><div class="empty">No subjects or tasks yet.</div></ng-template>
       </section>
 
-      <section class="card panel full security-panel">
-        <div class="panel-head">
-          <div class="sec-title">
-            <span class="sec-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v2"/></svg>
-            </span>
-            <div>
-              <h3>Account Security</h3>
-            </div>
-          </div>
-        </div>
-
-        <div class="security-grid">
-          <div class="detail-item">
-            <span class="k">Contact Email</span>
-            <strong class="break">{{s.email || '—'}}</strong>
-          </div>
-          <div class="detail-item">
-            <span class="k">Password</span>
-            <strong class="mask">••••••••</strong>
-          </div>
-        </div>
-
-        <div class="security-actions">
-          <button class="btn btn-primary btn-sm" type="button" (click)="openSetPassword()">Set new password</button>
-          <button class="btn btn-outline btn-sm" type="button" (click)="sendReset()" [disabled]="resetBusy()" *ngIf="!s.studentId">
-            {{resetBusy() ? 'Sending...' : 'Send password reset link'}}
-          </button>
-        </div>
-        <p class="sec-error" *ngIf="resetError()">{{resetError()}}</p>
-      </section>
-
       <section class="card panel full">
-        <div class="panel-head"><div><h3>Tasks ({{tasks().length}})</h3></div></div>
+        <header class="panel-head">
+          <span class="panel-icon amber" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="15" rx="2.4"/><path d="M8 9h8"/><path d="M8 13h8"/><path d="M8 16.5h5"/></svg>
+          </span>
+          <div class="panel-copy">
+            <h2>Tasks <span class="count-pill">{{tasks().length}}</span></h2>
+            <p>Coursework this student is tracking.</p>
+          </div>
+        </header>
         <div class="task-list" *ngIf="tasks().length; else noTasks">
           <div class="task-row" *ngFor="let t of tasks()">
             <span class="check-dot" [class.done]="t.completed"></span>
@@ -125,7 +122,15 @@ import { StudentProfile, Task, Note, Subject } from '../../../core/models';
       </section>
 
       <section class="card panel full">
-        <div class="panel-head"><div><h3>Notes ({{notes().length}})</h3></div></div>
+        <header class="panel-head">
+          <span class="panel-icon violet" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M5 4.5h11l3 3V21H5z"/><path d="M9 9h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>
+          </span>
+          <div class="panel-copy">
+            <h2>Notes <span class="count-pill">{{notes().length}}</span></h2>
+            <p>Notes and reviewers saved by this student.</p>
+          </div>
+        </header>
         <div class="notes-list" *ngIf="notes().length; else noNotes">
           <div class="note-row" *ngFor="let n of notes()">
             <span class="note-subject">{{subjectCode(n.subjectId)}}</span>
@@ -139,88 +144,132 @@ import { StudentProfile, Task, Note, Subject } from '../../../core/models';
   </ng-container>
 
   <div class="modal-backdrop" *ngIf="suspendTarget()" (click)="suspendTarget.set(false)">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <div class="modal-header"><div><h3>Suspend Student</h3></div><button class="icon-btn" (click)="suspendTarget.set(false)">✕</button></div>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="suspendTitle" (click)="$event.stopPropagation()">
+      <div class="modal-header"><div><h3 id="suspendTitle">Suspend Student</h3></div><button class="icon-btn" (click)="suspendTarget.set(false)">✕</button></div>
       <div class="modal-body">
-        <p><strong>{{student()?.displayName}}</strong> — {{student()?.email}}</p>
-        <div class="field"><label>Suspension Reason</label><textarea [(ngModel)]="suspendReason" rows="4" placeholder="Describe the reason..."></textarea></div>
+        <p><strong>{{student()?.displayName}}</strong> · Student ID {{student()?.studentId || '—'}}</p>
+        <div class="field"><label>Suspension Reason <span class="muted">(minimum 10 characters)</span></label><textarea [(ngModel)]="suspendReason" rows="4" placeholder="Describe the reason..."></textarea></div>
         <p class="error" *ngIf="actionError()">{{actionError()}}</p>
       </div>
       <div class="modal-footer"><button class="btn btn-outline" (click)="suspendTarget.set(false)">Cancel</button><button class="btn btn-danger" (click)="confirmSuspend()" [disabled]="acting()">{{acting()?'Suspending...':'Suspend Student'}}</button></div>
     </div>
   </div>
-  <div class="modal-backdrop" *ngIf="pwTarget()" (click)="closeSetPassword()">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="setPasswordTitle" (click)="$event.stopPropagation()">
-      <div class="modal-header">
-        <div><h3 id="setPasswordTitle">Set new password</h3></div>
-        <button class="icon-btn" type="button" aria-label="Close" (click)="closeSetPassword()" [disabled]="pwBusy()">✕</button>
+
+  <div class="modal-backdrop" *ngIf="liftTarget()" (click)="closeLift()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="liftTitle" (click)="$event.stopPropagation()">
+      <div class="modal-header"><div><h3 id="liftTitle">Lift Suspension</h3></div><button class="icon-btn" (click)="closeLift()" [disabled]="acting()">✕</button></div>
+      <div class="modal-body">
+        <p>Are you sure you want to lift the suspension for <strong>{{student()?.displayName}}</strong> · Student ID {{student()?.studentId || '—'}}?</p>
+        <p class="muted">They will be able to use the student portal again.</p>
+        <p class="error" *ngIf="actionError()">{{actionError()}}</p>
       </div>
-      <form (ngSubmit)="savePassword()">
-        <div class="modal-body">
-          <p class="modal-target"><strong>{{student()?.displayName}}</strong> — {{student()?.email}}</p>
-          <div class="field">
-            <label for="newStudentPassword">New Password</label>
-            <div class="pw-field">
-              <input id="newStudentPassword" [(ngModel)]="pwForm.password" name="newStudentPassword" [type]="showPw().password ? 'text' : 'password'" minlength="8" maxlength="128" required autocomplete="new-password" />
-              <button class="pw-toggle" type="button" (click)="togglePw('password')" [attr.aria-label]="showPw().password ? 'Hide password' : 'Show password'" [attr.aria-pressed]="!showPw().password" [disabled]="pwBusy()">
-                <svg *ngIf="!showPw().password" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
-                <svg *ngIf="showPw().password" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-6.5 0-10-7-10-7a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-              </button>
-            </div>
-          </div>
-          <div class="field">
-            <label for="confirmStudentPassword">Confirm New Password</label>
-            <div class="pw-field">
-              <input id="confirmStudentPassword" [(ngModel)]="pwForm.confirm" name="confirmStudentPassword" [type]="showPw().confirm ? 'text' : 'password'" minlength="8" maxlength="128" required autocomplete="new-password" />
-              <button class="pw-toggle" type="button" (click)="togglePw('confirm')" [attr.aria-label]="showPw().confirm ? 'Hide password' : 'Show password'" [attr.aria-pressed]="!showPw().confirm" [disabled]="pwBusy()">
-                <svg *ngIf="!showPw().confirm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
-                <svg *ngIf="showPw().confirm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-6.5 0-10-7-10-7a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-              </button>
-            </div>
-          </div>
-          <p class="error" *ngIf="pwError()">{{pwError()}}</p>
-        </div>
-        <div class="modal-footer">
-          <button class="btn btn-outline" type="button" (click)="closeSetPassword()" [disabled]="pwBusy()">Cancel</button>
-          <button class="btn btn-primary" type="submit" [disabled]="pwBusy()">{{pwBusy() ? 'Setting...' : 'Set password'}}</button>
-        </div>
-      </form>
+      <div class="modal-footer"><button class="btn btn-outline" (click)="closeLift()" [disabled]="acting()">Cancel</button><button class="btn btn-primary" (click)="confirmLift()" [disabled]="acting()">{{acting() ? 'Lifting...' : 'Lift Suspension'}}</button></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" *ngIf="deleteTarget() as s" (click)="deleteTarget.set(null)">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="deleteTitle" (click)="$event.stopPropagation()">
+      <div class="modal-header"><div><h3 id="deleteTitle">Delete Student Account</h3></div><button class="icon-btn" type="button" (click)="deleteTarget.set(null)">✕</button></div>
+      <div class="modal-body">
+        <p><strong>{{s.displayName}}</strong> · Student ID {{s.studentId || '—'}}</p>
+        <p class="muted">Delete this account and all related data (tasks, notes, enrollments, calendar highlights, study posts, notifications, Gmail lookup). The Firebase Auth account itself cannot be removed from the browser.</p>
+        <p class="error" *ngIf="actionError()">{{actionError()}}</p>
+      </div>
+      <div class="modal-footer"><button class="btn btn-outline" (click)="deleteTarget.set(null)" [disabled]="acting()">Cancel</button><button class="btn btn-danger" (click)="confirmDelete()" [disabled]="acting()">{{acting() ? 'Deleting...' : 'Delete Account'}}</button></div>
+    </div>
+  </div>
+
+  <!-- Success -->
+  <div class="modal-backdrop" *ngIf="successDialog()" (click)="successDialog.set(null)">
+    <div class="modal modal-confirm" (click)="$event.stopPropagation()">
+      <div class="modal-body success-body">
+        <span class="success-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></svg>
+        </span>
+        <h3>{{successDialog()!.title}}</h3>
+        <p class="confirm-sub">{{successDialog()!.message}}</p>
+      </div>
+      <div class="modal-footer center"><button class="btn btn-primary" (click)="successDialog.set(null)">OK</button></div>
     </div>
   </div>
   `,
   styles: [`
-    .head { margin-bottom:1.5rem; }
-    .back { display:inline-block; margin-bottom:.85rem; font-size:.82rem; font-weight:600; color:#3563a8; text-decoration:none; }
+    .back { display:inline-flex; align-items:center; gap:.3rem; margin-bottom:.85rem; font-size:.82rem; font-weight:600; color:#3563a8; text-decoration:none; }
     .back:hover { color:#1d4ed8; text-decoration:underline; }
-    .title-row { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
-    .title-row .avatar { width:64px; height:64px; flex:0 0 64px; border-radius:50%; overflow:hidden; display:grid; place-items:center; background:linear-gradient(135deg,#60a5fa,#2563eb); color:#fff; font-size:1.1rem; font-weight:800; }
-    .title-row .avatar img { width:100%; height:100%; object-fit:cover; display:block; }
-    .eyebrow { margin:0 0 .25rem; font-size:.68rem; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:#7c8ba1; }
-    h1 { margin:0; font-size:1.7rem; letter-spacing:-.03em; color:#10233d; }
-    .head p { margin:.25rem 0 0; }
-    .status-wrap { margin-left:auto; }
-    .badge { padding:.3rem .6rem; border-radius:6px; font-size:.72rem; font-weight:700; text-transform:capitalize; }
-    .badge.pending { background:#fff7e6; color:#96650d; }
-    .badge.approved { background:#eafaf0; color:#18794e; }
-    .badge.suspended { background:#fdeeec; color:#b3261e; }
-    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+
+    /* Hero */
+    .profile-hero { position:relative; overflow:hidden; display:flex; justify-content:space-between; align-items:flex-start; gap:1.4rem; padding:1.6rem 1.75rem; margin-bottom:1.25rem; border-radius:18px; color:#fff; background:linear-gradient(135deg,#0f2a6b,#1d4ed8 55%,#2563eb); box-shadow:0 18px 42px rgba(15,42,107,.24); }
+    .profile-hero::after { content:""; position:absolute; width:260px; height:260px; right:-80px; top:-120px; border-radius:50%; background:radial-gradient(circle,rgba(255,255,255,.18),transparent 70%); pointer-events:none; }
+    .profile-hero::before { content:""; position:absolute; width:200px; height:200px; left:-70px; bottom:-130px; border-radius:50%; background:radial-gradient(circle,rgba(255,255,255,.1),transparent 70%); pointer-events:none; }
+    .hero-main { position:relative; z-index:1; display:flex; align-items:center; gap:1.15rem; min-width:0; }
+    .hero-avatar { position:relative; flex:0 0 auto; }
+    .avatar { width:84px; height:84px; border-radius:50%; display:grid; place-items:center; font-size:1.35rem; font-weight:800; letter-spacing:.02em; color:#1d4ed8; background:#e8f0ff; overflow:hidden; border:3px solid rgba(255,255,255,.92); box-shadow:0 8px 22px rgba(5,20,60,.28); }
+    .avatar img { width:100%; height:100%; object-fit:cover; display:block; }
+    .hero-copy { min-width:0; }
+    .eyebrow { margin:0 0 .3rem; font-size:.62rem; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:rgba(219,234,254,.85); }
+    .hero-copy h1 { margin:0 0 .55rem; font-size:1.6rem; letter-spacing:-.03em; color:#fff; }
+    .hero-meta { display:flex; flex-wrap:wrap; gap:.4rem; }
+    .id-chip { display:inline-flex; align-items:center; gap:.4rem; padding:.28rem .62rem; border-radius:9px; font-size:.8rem; font-weight:800; color:#fff; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.42); }
+    .id-chip .id-label { font-size:.56rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:rgba(219,234,254,.82); }
+    .meta-pill { display:inline-flex; align-items:center; padding:.28rem .62rem; border-radius:999px; font-size:.72rem; font-weight:600; color:rgba(239,246,255,.92); background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.2); }
+    .hero-email { margin:.55rem 0 0; font-size:.8rem; color:rgba(219,234,254,.78); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .hero-side { position:relative; z-index:1; flex:0 0 auto; display:flex; flex-direction:column; align-items:flex-end; gap:.55rem; text-align:right; }
+    .status-chip { display:inline-flex; align-items:center; gap:.4rem; padding:.32rem .72rem; border-radius:999px; font-size:.72rem; font-weight:800; letter-spacing:.01em; }
+    .status-chip::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; box-shadow:0 0 0 3px rgba(255,255,255,.22); }
+    .status-chip.approved { color:#166534; background:#dcfce7; }
+    .status-chip.suspended { color:#b91c1c; background:#fee2e2; }
+    .status-chip.pending { color:#92400e; background:#fef3c7; }
+    .member { font-size:.72rem; font-weight:600; color:rgba(219,234,254,.72); }
+
+    /* Layout */
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.1rem; align-items:start; }
     .full { grid-column:1 / -1; }
     .card { background:#fff; border:1px solid #e3ebf6; border-radius:16px; padding:1.25rem 1.4rem; box-shadow:0 1px 2px rgba(15,23,42,.03); }
-    .panel-head { margin-bottom:.85rem; } .panel-head h3 { margin:0; font-size:1.05rem; letter-spacing:-.01em; color:#10233d; } .panel-head p { margin:.25rem 0 0; font-size:.8rem; color:#8a98ac; }
+    .panel:hover { transform:none; }
+    .panel-head { display:flex; align-items:flex-start; gap:.75rem; margin-bottom:1.1rem; }
+    .panel-icon { flex:0 0 38px; width:38px; height:38px; border-radius:11px; display:grid; place-items:center; border:1px solid transparent; }
+    .panel-icon svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+    .panel-icon.blue { color:#2563eb; background:#eef4ff; border-color:#dbe7fa; }
+    .panel-icon.emerald { color:#047857; background:#ecfdf5; border-color:#c7f0dd; }
+    .panel-icon.amber { color:#b45309; background:#fffbeb; border-color:#fde9b8; }
+    .panel-icon.violet { color:#7c3aed; background:#f5f0ff; border-color:#e7dcff; }
+    .panel-copy { min-width:0; flex:1; }
+    .panel-copy h2 { margin:0 0 .14rem; font-size:1.04rem; letter-spacing:-.01em; color:#10233d; display:flex; align-items:center; gap:.45rem; }
+    .panel-copy p { margin:0; font-size:.79rem; line-height:1.45; color:#7c8ba1; }
+    .count-pill { display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:20px; padding:0 .45rem; border-radius:999px; font-size:.68rem; font-weight:800; color:#3563a8; background:#eef4ff; border:1px solid #dbe7fa; }
+    .panel-actions { display:flex; gap:.5rem; flex-wrap:wrap; margin-left:auto; }
+    .btn-sm { padding:.45rem .7rem; font-size:.82rem; border-radius:9px; }
+
+    /* Details */
     .detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem .8rem; }
-    .detail-item { display:flex; flex-direction:column; gap:.15rem; padding:.6rem .75rem; border:1px solid #e3ebf6; border-radius:10px; background:#fbfdff; }
-    .detail-item .k { font-size:.62rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#8a98ac; }
-    .detail-item strong { font-size:.88rem; color:#182f4c; }
-    .bio-block { margin-top:.85rem; padding:.75rem .85rem; border:1px solid #e3ebf6; border-radius:10px; background:#fbfdff; }
-    .bio-block .k { display:block; font-size:.62rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#8a98ac; margin-bottom:.35rem; }
+    .detail-item { display:flex; flex-direction:column; gap:.12rem; padding:.62rem .78rem; border:1px solid #e3ebf6; border-radius:10px; background:#fbfdff; }
+    .detail-item .k { font-size:.58rem; font-weight:800; letter-spacing:.09em; text-transform:uppercase; color:#8a98ac; }
+    .detail-item strong { font-size:.88rem; color:#182f4c; word-break:break-word; }
+    .detail-item.highlight { border:1.5px solid #2563eb; background:#eff6ff; }
+    .detail-item.highlight .k { color:#3b82f6; }
+    .detail-item strong.uid { color:#1d4ed8; letter-spacing:.02em; }
+    .bio-block { margin-top:.85rem; padding:.75rem .85rem; border:1px solid #fecaca; border-radius:10px; background:#fff7f7; }
+    .bio-block .k { display:block; font-size:.58rem; font-weight:800; letter-spacing:.09em; text-transform:uppercase; color:#b91c1c; margin-bottom:.35rem; }
     .bio-block p { margin:0; font-size:.85rem; line-height:1.55; color:#182f4c; }
     .error-text { color:#b3261e; }
-    .actions { display:flex; gap:.5rem; flex-wrap:wrap; margin-top:1rem; }
-    .btn-sm { padding:.45rem .7rem; font-size:.82rem; border-radius:9px; }
-    .analytics { display:grid; grid-template-columns:140px 1fr; gap:1rem; align-items:center; }
-    .donut { width:140px; height:140px; } .donut-bg{fill:none;stroke:#e8eef6;stroke-width:12;} .donut-fg{fill:none;stroke:var(--primary);stroke-width:12;stroke-linecap:round;stroke-dasharray:289;transform:rotate(-90deg);transform-origin:60px 60px;transition:stroke-dashoffset .4s;}
-    .donut-text{font-size:20px;font-weight:800;fill:var(--text);} .donut-sub{font-size:10px;fill:var(--muted);}
-    .bar{margin-bottom:.65rem;} .bar-top{display:flex;justify-content:space-between;font-size:.78rem;color:var(--muted);margin-bottom:.25rem;} .track{height:8px;background:#e8eef6;border-radius:999px;overflow:hidden;} .fill{height:100%;transition:width .4s ease, background .3s ease;}
+
+    /* Progress */
+    .analytics { display:flex; flex-direction:column; gap:1rem; }
+    .overall-card { border:1px solid #e3ebf6; border-radius:14px; padding:1rem 1.25rem; background:linear-gradient(180deg,#f8fbff,#eef4ff); }
+    .overall-label { font-size:.7rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:#8a98ac; }
+    .overall-pct { display:block; font-size:2rem; font-weight:900; letter-spacing:-.04em; color:#10233d; }
+    .overall-track { height:8px; background:#e8eef6; border-radius:999px; overflow:hidden; margin-top:.6rem; }
+    .overall-fill { height:100%; background:linear-gradient(90deg,#3b82f6,#1d4ed8); transition:width .5s ease; }
+    .subject-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:.75rem; }
+    .subject-card { border:1px solid #e3ebf6; border-radius:12px; padding:.75rem .9rem; background:#fff; }
+    .sub-head { display:flex; justify-content:space-between; margin-bottom:.4rem; }
+    .sub-code { font-size:.72rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#3563a8; }
+    .sub-pct { font-size:.9rem; font-weight:800; color:#1d4ed8; }
+    .sub-bar { height:7px; background:#e8eef6; border-radius:999px; overflow:hidden; margin-bottom:.35rem; }
+    .sub-fill { height:100%; border-radius:999px; transition:width .5s ease; }
+    .sub-meta { font-size:.7rem; color:#8a98ac; }
+
+    /* Tasks & notes */
     .task-list, .notes-list { display:flex; flex-direction:column; }
     .task-row { display:flex; align-items:center; gap:.7rem; padding:.6rem 0; border-bottom:1px solid #f2f6fb; }
     .task-row:last-child { border-bottom:0; }
@@ -230,29 +279,27 @@ import { StudentProfile, Task, Note, Subject } from '../../../core/models';
     .task-main strong { font-size:.88rem; color:#182f4c; } .task-main strong.done { text-decoration:line-through; color:#93a1b5; }
     .task-main small { font-size:.76rem; color:#8a98ac; }
     .chip { padding:.18rem .45rem; border-radius:5px; font-size:.66rem; font-weight:700; background:#f1f5fa; color:#5b708c; }
-    .chip.late { background:#fdeeec; color:#b3261e; } .chip.done { background:transparent; color:#9aa9bd; }
+    .chip.late { background:#fdeeec; color:#b3261e; } .chip.done { background:#eafaf0; color:#18794e; }
     .note-row { display:flex; align-items:center; gap:.6rem; padding:.55rem 0; border-bottom:1px solid #f2f6fb; font-size:.85rem; }
     .note-row:last-child { border-bottom:0; }
     .note-subject { font-size:.62rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#3563a8; background:#eef3fb; padding:.15rem .4rem; border-radius:5px; }
     .note-row strong { flex:1; color:#182f4c; }
-    .error-text { color:#b3261e; }
     .empty { padding:1.5rem 1rem; text-align:center; font-size:.82rem; color:#8a98ac; border:1px dashed #d3e0f2; border-radius:12px; background:#fbfdff; }
-    .security-panel { border-color:#d7e4f5; background:linear-gradient(180deg,#fbfdff,#f5f9ff); }
-    .sec-title { display:flex; align-items:center; gap:.7rem; }
-    .sec-icon { width:38px; height:38px; flex:0 0 38px; display:grid; place-items:center; border-radius:10px; background:#e8f1ff; color:#2563eb; }
-    .sec-icon svg { width:19px; height:19px; }
-    .security-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem .8rem; }
-    .security-grid .detail-item { background:#fff; }
-    .mask { letter-spacing:.15em; font-size:1rem !important; color:#475569 !important; }
-    .break { word-break:break-all; }
-    .security-actions { display:flex; align-items:center; gap:.85rem; flex-wrap:wrap; margin-top:.9rem; }
-    .sec-error { margin:.7rem 0 0; padding:.55rem .75rem; border-radius:8px; background:#fdeeec; color:#b3261e; font-size:.8rem; font-weight:600; }
-    .modal-target { margin:0 0 1rem; font-size:.88rem; color:#475569; }
-    .modal-target strong { color:#182f4c; }
-    .modal-body .field + .field { margin-top:.9rem; }
+
     .modal .error { margin:.85rem 0 0; }
-    @media (max-width:900px){ .grid{grid-template-columns:1fr;} .analytics{grid-template-columns:1fr;} }
-    @media (max-width:640px){ .security-grid{grid-template-columns:1fr;} }
+    @media (max-width: 980px) {
+      .grid { grid-template-columns:1fr; }
+      .profile-hero { flex-direction:column; }
+      .hero-side { align-items:flex-start; text-align:left; }
+    }
+    @media (max-width: 600px) {
+      .profile-hero { padding:1.35rem 1.15rem; }
+      .hero-main { flex-direction:column; align-items:flex-start; }
+      .hero-copy h1 { font-size:1.4rem; }
+      .panel-head { flex-wrap:wrap; }
+      .panel-actions { width:100%; margin-left:0; }
+      .detail-grid { grid-template-columns:1fr; }
+    }
   `]
 })
 export class AdminStudentProfileComponent implements OnInit {
@@ -267,15 +314,10 @@ export class AdminStudentProfileComponent implements OnInit {
   actionError = signal('');
   suspendTarget = signal(false);
   suspendReason = '';
-  resetBusy = signal(false);
-  resetError = signal('');
-  pwTarget = signal(false);
-  pwBusy = signal(false);
-  pwError = signal('');
-  showPw = signal({ password: false, confirm: false });
-  pwForm = { password: '', confirm: '' };
+  liftTarget = signal(false);
+  deleteTarget = signal<StudentProfile | null>(null);
 
-  constructor(private route: ActivatedRoute, private data: DataService, public auth: AuthService, private notice: NoticeService) {}
+  constructor(private route: ActivatedRoute, private data: DataService) {}
 
   async ngOnInit() {
     this.uid = this.route.snapshot.paramMap.get('uid') || '';
@@ -317,7 +359,6 @@ export class AdminStudentProfileComponent implements OnInit {
     const ts = this.tasks(); if (!ts.length) return 0;
     return Math.round((ts.filter(t => t.completed).length / ts.length) * 100);
   });
-  donutOffset = computed(() => 289 - (289 * this.overallPct()) / 100);
   progressColor(pct: number): string {
     if (pct >= 100) return '#2563eb';
     if (pct >= 75) return '#3b82f6';
@@ -325,7 +366,6 @@ export class AdminStudentProfileComponent implements OnInit {
     if (pct >= 25) return '#ea580c';
     return '#dc2626';
   }
-
   isOverdue(t: Task) { return !t.completed && new Date(t.dueDate + 'T23:59:59') < new Date(); }
   private daysUntil(iso: string) {
     const today = new Date(); today.setHours(0,0,0,0);
@@ -340,87 +380,55 @@ export class AdminStudentProfileComponent implements OnInit {
     return d.toLocaleDateString(undefined, opts);
   }
   joined(ts?: number) { if (!ts) return '—'; return new Date(ts).toLocaleDateString(undefined, { year:'numeric', month:'short', day:'numeric' }); }
+  statusLabel(status?: string) {
+    if (status === 'suspended') return 'Suspended';
+    if (status === 'pending') return 'Pending approval';
+    return 'Active account';
+  }
   initials(name: string) { const parts = (name || '').trim().split(/\s+/).filter(Boolean); if (!parts.length) return '?'; if (parts.length === 1) return parts[0].slice(0,2).toUpperCase(); return (parts[0][0] + parts[parts.length-1][0]).toUpperCase(); }
 
-  async approve() { const s = this.student(); if (!s) return; this.acting.set(true); await this.data.approveStudent(s.uid); await this.load(); this.acting.set(false); }
   openSuspend() { this.actionError.set(''); this.suspendReason = ''; this.suspendTarget.set(true); }
-  async confirmSuspend() { const s = this.student(); if (!s) return; if (!this.suspendReason.trim()) { this.actionError.set('Suspension reason is required.'); return; } this.acting.set(true); this.actionError.set(''); try { await this.data.suspendStudent(s.uid, this.suspendReason.trim()); this.suspendTarget.set(false); await this.load(); } catch (e:any) { this.actionError.set(e?.message || 'Failed to suspend student.'); } finally { this.acting.set(false); } }
-  async lift() { const s = this.student(); if (!s) return; this.acting.set(true); await this.data.liftSuspension(s.uid); await this.load(); this.acting.set(false); }
-
-  openSetPassword() {
-    this.pwError.set('');
-    this.pwForm = { password: '', confirm: '' };
-    this.showPw.set({ password: false, confirm: false });
-    this.pwTarget.set(true);
-  }
-
-  closeSetPassword() { if (!this.pwBusy()) this.pwTarget.set(false); }
-
-  togglePw(key: 'password' | 'confirm') { this.showPw.update(s => ({ ...s, [key]: !s[key] })); }
-
-  async savePassword() {
+  openDelete() { this.actionError.set(''); this.deleteTarget.set(this.student()); }
+  async confirmSuspend() { const s = this.student(); if (!s) return; const reason = this.suspendReason.trim(); if (reason.length < 10) { this.actionError.set('Suspension reason must be at least 10 characters.'); return; } this.acting.set(true); this.actionError.set(''); try { await this.data.suspendStudent(s.uid, reason); this.suspendTarget.set(false); await this.load(); } catch (e:any) { this.actionError.set(e?.message || 'Failed to suspend student.'); } finally { this.acting.set(false); } }
+  openLift() { this.actionError.set(''); this.liftTarget.set(true); }
+  closeLift() { if (!this.acting()) { this.liftTarget.set(false); this.actionError.set(''); } }
+  async confirmLift() {
     const s = this.student();
-    if (!s) return;
-    const password = this.pwForm.password;
-    if (password.length < 8) { this.pwError.set('Password must be at least 8 characters.'); return; }
-    if (password.length > 128) { this.pwError.set('Password must be 128 characters or fewer.'); return; }
-    if (password !== this.pwForm.confirm) { this.pwError.set('Passwords do not match.'); return; }
-
-    this.pwBusy.set(true);
-    this.pwError.set('');
-    this.resetError.set('');
+    if (!s || this.acting()) return;
+    this.acting.set(true);
+    this.actionError.set('');
     try {
-      await this.auth.adminSetStudentPassword(s.uid, password);
-      this.pwTarget.set(false);
-      this.pwForm = { password: '', confirm: '' };
-      this.notice.success(`Password updated. ${s.displayName || s.email} must sign in again.`);
+      await this.data.liftSuspension(s.uid);
+      this.liftTarget.set(false);
+      await this.load();
     } catch (e: any) {
-      this.pwError.set(this.passwordError(e));
+      this.actionError.set(e?.message || 'Failed to lift suspension.');
     } finally {
-      this.pwBusy.set(false);
+      this.acting.set(false);
+    }
+  }
+  async confirmDelete() {
+    const s = this.student();
+    if (!s || this.acting()) return;
+    this.acting.set(true);
+    this.actionError.set('');
+    try {
+      await this.data.deleteStudentAccount(s);
+      this.deleteTarget.set(null);
+      this.successDialog.set({ title: 'Student account deleted', message: `${s.displayName} and all related data have been removed.` });
+      await this.load();
+    } catch (e: any) {
+      this.actionError.set(e?.message || 'Failed to delete student account.');
+    } finally {
+      this.acting.set(false);
     }
   }
 
-  private passwordError(e: any): string {
-    switch (e?.code) {
-      case 'functions/unavailable':
-        return 'The password reset service is unavailable. Deploy the Cloud Function, then try again.';
-      case 'functions/permission-denied':
-        return 'Only an administrator can reset a student password.';
-      case 'functions/not-found':
-        return 'Student account not found.';
-      case 'functions/invalid-argument':
-        return 'Password must be between 8 and 128 characters.';
-      case 'functions/unauthenticated':
-        return 'Your admin session expired. Sign in again.';
-      case 'functions/internal':
-        return 'Unable to update the password. Please try again.';
-      default:
-        return e?.message || 'Failed to update the student password.';
-    }
-  }
+  successDialog = signal<{ title: string; message: string } | null>(null);
 
   @HostListener('document:keydown.escape')
   onEscape() {
-    if (this.pwTarget()) this.closeSetPassword();
-    if (this.suspendTarget()) this.suspendTarget.set(false);
-  }
-
-  async sendReset() {
-    const s = this.student();
-    if (!s?.email) return;
-    this.resetBusy.set(true);
-    this.resetError.set('');
-    try {
-      await this.auth.resetPassword(s.email);
-      this.notice.success(`Password reset link sent to ${s.email}.`);
-    } catch (e: any) {
-      const code = e?.code;
-      if (code === 'auth/too-many-requests') this.resetError.set('Too many reset requests. Please try again later.');
-      else if (code === 'auth/invalid-email') this.resetError.set('This student has an invalid email address.');
-      else this.resetError.set(e?.message || 'Failed to send the password reset email.');
-    } finally {
-      this.resetBusy.set(false);
-    }
+    if (this.liftTarget()) this.closeLift();
+    else if (this.suspendTarget()) this.suspendTarget.set(false);
   }
 }
