@@ -1,12 +1,14 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import {
+  AuthCredential,
   EmailAuthProvider,
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
   deleteUser,
   getAuth,
   getRedirectResult,
+  linkWithCredential,
   onAuthStateChanged,
   reauthenticateWithCredential,
   sendPasswordResetEmail,
@@ -39,6 +41,11 @@ export class AuthService {
   /** Set after a Google sign-in auto-creates a student account, so the UI can
    * show the generated Student ID once. */
   readonly googleRegistration = signal<{ studentId: string; email: string; emailSent: boolean } | null>(null);
+  /** Set when a Google sign-in matches a Gmail that is already linked to an
+   * email/password student account. The UI asks for the password once to
+   * connect Google to that account, so later Google clicks sign in directly. */
+  readonly googleLinkPrompt = signal<{ studentId: string; email: string; displayName?: string } | null>(null);
+  private pendingGoogleCred: AuthCredential | null = null;
 
   readonly isLoggedIn = computed(() => !!this.profile());
   readonly isAdmin = computed(() => this.profile()?.role === 'admin');
@@ -64,6 +71,8 @@ export class AuthService {
       if (cred?.user) {
         await this.loadProfile(cred.user.uid);
         if (!this.profile()) {
+          const googleCred = GoogleAuthProvider.credentialFromResult(cred);
+          if (await this.promptGoogleLinkIfExisting(cred.user, googleCred)) return;
           try {
             const result = await this.autoRegisterGoogleStudent(cred.user);
             this.googleRegistration.set({ studentId: result.profile.studentId || '', email: result.profile.email, emailSent: result.emailSent });
@@ -170,7 +179,7 @@ export class AuthService {
         if (e?.code === 'auth/weak-password') {
           throw new Error('Password must be at least 6 characters.');
         }
-        throw e;
+        throw new Error(this.friendlyAuthError(e));
       }
     }
     if (!cred) {
@@ -430,7 +439,14 @@ export class AuthService {
         cred = await signInWithEmailAndPassword(auth, email, password);
         // Migrate older admin passwords to the configured one.
         try { await updatePassword(cred!.user, environment.demo.adminPassword); } catch { /* ignore */ }
-      } catch { /* ignore */ }
+      } catch (e: any) {
+        if (e?.code === 'auth/unauthorized-domain') {
+          const err: any = new Error(this.friendlyAuthError(e));
+          err.code = e.code;
+          throw err;
+        }
+        /* ignore */
+      }
       if (!cred) {
         throw new Error('Invalid administrator credentials.');
       }
@@ -571,6 +587,10 @@ export class AuthService {
         return 'Email/password sign-in is not enabled in Firebase Console.';
       case 'auth/invalid-email':
         return 'Enter a 10-digit Student ID or a valid email address.';
+      case 'auth/unauthorized-domain': {
+        const origin = typeof location !== 'undefined' ? location.origin : 'this address';
+        return `Sign-in is blocked for ${origin}. Open AcadSync at localhost, 127.0.0.1, or the official AcadSync web address, or add this domain in Firebase Console > Authentication > Settings > Authorized domains.`;
+      }
       default:
         return e?.message || 'Login failed.';
     }
@@ -618,14 +638,27 @@ export class AuthService {
     await signOut(auth);
   }
 
-  async loginWithGoogle(): Promise<{ needsProfile: boolean; registered?: boolean }> {
+  async loginWithGoogle(): Promise<{ needsProfile: boolean; registered?: boolean; linkRequired?: boolean }> {
     this.error.set(null);
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
-    const cred = await signInWithPopup(auth, provider);
+    let cred: UserCredential;
+    try {
+      cred = await signInWithPopup(auth, provider);
+    } catch (e: any) {
+      const err: any = new Error(this.friendlyAuthError(e));
+      err.code = e?.code;
+      throw err;
+    }
     await this.loadProfile(cred.user.uid);
     const p = this.profile();
     if (!p) {
+      // Same Gmail already has a student account made with email/password.
+      // Ask for the password once so Google gets linked to it.
+      const googleCred = GoogleAuthProvider.credentialFromResult(cred);
+      if (await this.promptGoogleLinkIfExisting(cred.user, googleCred)) {
+        return { needsProfile: false, linkRequired: true };
+      }
       // No account yet: create it on the spot, generate the Student ID, and
       // email it to the Google address. The UI then shows the ID once.
       try {
@@ -647,6 +680,81 @@ export class AuthService {
       }
     }
     return { needsProfile: false };
+  }
+
+  /**
+   * Checks whether the Gmail of a freshly signed-in Google user already belongs
+   * to an email/password student account (created with a synthetic Student ID
+   * email). When it does, removes the empty auto-created Google Auth user and
+   * keeps the Google credential pending so the student can link it after
+   * typing their password once. Returns true when the prompt was opened.
+   */
+  private async promptGoogleLinkIfExisting(user: User, googleCred: AuthCredential | null): Promise<boolean> {
+    const email = (user.email || '').trim().toLowerCase();
+    if (!email) return false;
+    let lookupSnap;
+    try {
+      lookupSnap = await getDoc(doc(db, 'studentLookups', await emailLookupKey(email)));
+    } catch {
+      return false;
+    }
+    if (!lookupSnap.exists()) return false;
+    const data = lookupSnap.data() as { uid?: unknown; studentId?: unknown; displayName?: unknown };
+    if (data?.uid === user.uid || typeof data?.studentId !== 'string' || !data.studentId) return false;
+    this.pendingGoogleCred = googleCred;
+    // Remove the empty Google-only Auth account so the credential is free to
+    // link to the existing student account.
+    try { await deleteUser(user); } catch { /* orphan account can stay */ }
+    await signOut(auth).catch(() => {});
+    this.profile.set(null);
+    this.googleLinkPrompt.set({
+      studentId: data.studentId,
+      email,
+      displayName: typeof data.displayName === 'string' ? data.displayName : undefined,
+    });
+    return true;
+  }
+
+  /**
+   * Links the pending Google credential to the existing student account after
+   * the student confirms their password. From then on, Google sign-in opens
+   * that same account in one click.
+   */
+  async linkGoogleWithPassword(studentId: string, password: string): Promise<void> {
+    this.error.set(null);
+    const pending = this.pendingGoogleCred;
+    if (!pending) {
+      throw new Error('Google sign-in expired. Click "Continue with Google" again.');
+    }
+    if (!password) throw new Error('Enter your password.');
+    let cred: UserCredential;
+    try {
+      cred = await signInWithEmailAndPassword(auth, studentLoginEmail(studentId), password);
+    } catch (e: any) {
+      if (e?.code === 'auth/invalid-credential' || e?.code === 'auth/wrong-password' || e?.code === 'auth/user-not-found') {
+        throw new Error('Incorrect password for this Student ID.');
+      }
+      throw new Error(this.friendlyAuthError(e));
+    }
+    try {
+      await linkWithCredential(cred.user, pending);
+    } catch (e: any) {
+      if (e?.code !== 'auth/provider-already-linked') {
+        await signOut(auth).catch(() => {});
+        this.profile.set(null);
+        throw new Error('Could not connect Google to this account. Try "Continue with Google" again.');
+      }
+    }
+    this.pendingGoogleCred = null;
+    this.googleLinkPrompt.set(null);
+    await this.loadProfile(cred.user.uid);
+    const p = await this.ensureProfile(cred.user);
+    await this.assertStudentStatus(p);
+  }
+
+  cancelGoogleLink() {
+    this.pendingGoogleCred = null;
+    this.googleLinkPrompt.set(null);
   }
 
   /**
@@ -735,7 +843,13 @@ export class AuthService {
   async loginWithGoogleRedirect() {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
-    await signInWithRedirect(auth, provider);
+    try {
+      await signInWithRedirect(auth, provider);
+    } catch (e: any) {
+      const err: any = new Error(this.friendlyAuthError(e));
+      err.code = e?.code;
+      throw err;
+    }
   }
 
   async completeGoogleRegistration(data: { displayName: string; course: string; yearLevel: string; section: string }): Promise<{ profile: StudentProfile; emailSent: boolean; emailReason?: string }> {
@@ -830,7 +944,13 @@ export class AuthService {
 
   async resetPassword(email: string) {
     this.error.set(null);
-    await sendPasswordResetEmail(auth, email);
+    try {
+      await sendPasswordResetEmail(auth, email);
+    } catch (e: any) {
+      const err: any = new Error(this.friendlyAuthError(e));
+      err.code = e?.code;
+      throw err;
+    }
   }
 
   async changePassword(currentPassword: string, newPassword: string) {

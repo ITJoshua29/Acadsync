@@ -160,7 +160,7 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../core/models';
     </footer>
   </div>
 
-  <div class="auth-page" [class.register-mode]="showRegister()" [class.login-mode]="showLogin() || showForgot() || showForgotId() || showForgotAdminId()" *ngIf="showLogin() || showRegister() || showForgot() || showForgotId() || showForgotAdminId() || showCompleteProfile() || googleAccount()">
+  <div class="auth-page" [class.register-mode]="showRegister()" [class.login-mode]="showLogin() || showForgot() || showForgotId() || showForgotAdminId() || auth.googleLinkPrompt()" *ngIf="showLogin() || showRegister() || showForgot() || showForgotId() || showForgotAdminId() || showCompleteProfile() || googleAccount() || auth.googleLinkPrompt()">
     <div class="toast" *ngIf="toast()" role="status" aria-live="polite">
       <span class="toast-icon">✓</span>
       <p>{{toast()!.text}}</p>
@@ -331,6 +331,17 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../core/models';
           <p class="auth-sub" *ngIf="googleAccount()!.emailSent">We emailed it to <strong>{{googleAccount()!.email}}</strong>. You can also sign in with Google anytime.</p>
           <p class="error" *ngIf="!googleAccount()!.emailSent">We could not email the ID right now. Save the ID above and contact the administrator if needed.</p>
           <button class="auth-submit" type="button" (click)="continueAfterGoogle()">Continue to dashboard</button>
+        </ng-container>
+
+        <ng-container *ngIf="auth.googleLinkPrompt() as gl">
+          <h1>Connect your Google account</h1>
+          <p class="auth-sub">Your Gmail <strong>{{gl.email}}</strong> is already linked to Student ID <strong>{{gl.studentId}}</strong>. Enter your password once to connect Google. After this, "Continue with Google" signs you in directly.</p>
+          <form class="auth-form" (ngSubmit)="linkGoogle()">
+            <div class="auth-field"><label>Password</label><input [(ngModel)]="googleLinkPw" name="googleLinkPw" type="password" required placeholder="Enter your account password" /></div>
+            <p class="error" *ngIf="error()">{{error()}}</p>
+            <button class="auth-submit" type="submit" [disabled]="busy()">{{busy() ? 'Connecting...' : 'Connect Google & sign in'}}</button>
+          </form>
+          <div class="auth-back"><button class="link-btn" type="button" (click)="cancelGoogleLink()" [disabled]="busy()">← Back to sign in</button></div>
         </ng-container>
 
         <ng-container *ngIf="showCompleteProfile()">
@@ -877,6 +888,7 @@ export class HomeComponent implements OnInit {
   googleAccount = signal<{ studentId: string; email: string; emailSent: boolean } | null>(null);
   showLoginPw = signal(false); showRegPw = signal(false);
   busy = signal(false); error = signal(''); success = signal('');
+  googleLinkPw = '';
   toast = signal<{ type: 'success' | 'error'; text: string } | null>(null);
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   showRedirectFallback = signal(false);
@@ -900,7 +912,7 @@ export class HomeComponent implements OnInit {
     { title: 'SAD Case Template', desc: 'Reusable analysis document format.', tag: 'File' },
   ];
 
-  constructor(private auth: AuthService, private router: Router, private data: DataService, private email: EmailService) {
+  constructor(public auth: AuthService, private router: Router, private data: DataService, private email: EmailService) {
     effect(() => {
       const created = this.auth.googleRegistration();
       if (created) {
@@ -921,6 +933,9 @@ export class HomeComponent implements OnInit {
         this.showCompleteProfile.set(true);
         this.googleReg.displayName = this.auth.firebaseUser()?.displayName || '';
       }
+      if (this.auth.googleLinkPrompt()) {
+        this.openGoogleLink();
+      }
     });
   }
 
@@ -935,9 +950,33 @@ export class HomeComponent implements OnInit {
     } catch { /* keep the built-in fallback */ }
   }
 
-  openLogin() { this.error.set(''); this.success.set(''); this.showLogin.set(true); this.showRegister.set(false); this.showForgot.set(false); this.showForgotId.set(false); this.showForgotAdminId.set(false); this.showCompleteProfile.set(false); this.showRedirectFallback.set(false); }
+  openLogin() { this.auth.cancelGoogleLink(); this.error.set(''); this.success.set(''); this.showLogin.set(true); this.showRegister.set(false); this.showForgot.set(false); this.showForgotId.set(false); this.showForgotAdminId.set(false); this.showCompleteProfile.set(false); this.showRedirectFallback.set(false); }
+  openGoogleLink() {
+    this.error.set(''); this.success.set(''); this.googleLinkPw = '';
+    this.showLogin.set(false); this.showRegister.set(false); this.showForgot.set(false);
+    this.showForgotId.set(false); this.showForgotAdminId.set(false); this.showCompleteProfile.set(false);
+    this.googleAccount.set(null);
+  }
+  async linkGoogle() {
+    const prompt = this.auth.googleLinkPrompt();
+    if (!prompt) return;
+    this.error.set('');
+    if (!this.googleLinkPw) { this.error.set('Enter your password.'); return; }
+    this.busy.set(true);
+    try {
+      await this.auth.linkGoogleWithPassword(prompt.studentId, this.googleLinkPw);
+      this.googleLinkPw = '';
+      await this.goByRole();
+    } catch (e: any) { this.error.set(e?.message || 'Could not connect Google.'); }
+    finally { this.busy.set(false); }
+  }
+  cancelGoogleLink() {
+    if (this.busy()) return;
+    this.auth.cancelGoogleLink();
+    this.openLogin();
+  }
   openRegister() { this.error.set(''); this.success.set(''); this.regErrors.set({}); this.regTouched.set({}); this.showRegister.set(true); this.showLogin.set(false); this.showForgot.set(false); this.showForgotId.set(false); this.showForgotAdminId.set(false); this.showCompleteProfile.set(false); }
-  closeModals() { this.showLogin.set(false); this.showRegister.set(false); this.showForgot.set(false); this.showForgotId.set(false); this.showForgotAdminId.set(false); this.showCompleteProfile.set(false); this.error.set(''); this.success.set(''); this.dismissToast(); }
+  closeModals() { this.auth.cancelGoogleLink(); this.showLogin.set(false); this.showRegister.set(false); this.showForgot.set(false); this.showForgotId.set(false); this.showForgotAdminId.set(false); this.showCompleteProfile.set(false); this.error.set(''); this.success.set(''); this.dismissToast(); }
   showToast(type: 'success' | 'error', text: string) {
     this.toast.set({ type, text });
     if (this.toastTimer) clearTimeout(this.toastTimer);
@@ -948,7 +987,7 @@ export class HomeComponent implements OnInit {
     this.toast.set(null);
   }
   @HostListener('document:keydown.escape')
-  onEscape() { if (this.showLogin() || this.showRegister() || this.showForgot() || this.showForgotId() || this.showForgotAdminId() || this.showCompleteProfile()) this.closeModals(); }
+  onEscape() { if (this.showLogin() || this.showRegister() || this.showForgot() || this.showForgotId() || this.showForgotAdminId() || this.showCompleteProfile() || this.auth.googleLinkPrompt()) this.closeModals(); }
   openForgot() { this.error.set(''); this.success.set(''); this.forgotEmail = this.loginForm.email.includes('@') ? this.loginForm.email : ''; this.showForgot.set(true); this.showForgotId.set(false); this.showForgotAdminId.set(false); this.showLogin.set(false); }
   openForgotId() { this.error.set(''); this.success.set(''); this.forgotIdEmail = this.loginForm.email.includes('@') ? this.loginForm.email : ''; this.showForgotId.set(true); this.showForgot.set(false); this.showForgotAdminId.set(false); this.showLogin.set(false); }
   openForgotAdminId() { this.error.set(''); this.success.set(''); this.forgotAdminIdEmail = this.loginForm.email.includes('@') ? this.loginForm.email : ''; this.showForgotAdminId.set(true); this.showForgot.set(false); this.showForgotId.set(false); this.showLogin.set(false); }
@@ -1091,6 +1130,10 @@ export class HomeComponent implements OnInit {
     this.busy.set(true); this.error.set(''); this.success.set(''); this.showRedirectFallback.set(false);
     try {
       const res = await this.auth.loginWithGoogle();
+      if (res.linkRequired) {
+        this.openGoogleLink();
+        return;
+      }
       if (res.registered) {
         // Account was auto-created; show the Student ID page first.
         return;
