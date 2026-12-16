@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataService } from '../../../core/services/data.service';
-import { StudentProfile, Task, Note, Subject } from '../../../core/models';
+import { StudentProfile, Task, Note, Subject, COURSES, YEAR_LEVELS, SECTIONS } from '../../../core/models';
 
 @Component({
   selector: 'app-admin-student-profile',
@@ -52,6 +52,7 @@ import { StudentProfile, Task, Note, Subject } from '../../../core/models';
             <p>Identity and academic details of this student.</p>
           </div>
           <div class="panel-actions">
+            <button class="btn btn-outline btn-sm" type="button" (click)="openEdit(s)">Edit academic details</button>
             <button class="btn btn-danger btn-sm" *ngIf="s.status!=='suspended'" (click)="openSuspend()">Suspend</button>
             <button class="btn btn-outline btn-sm" *ngIf="s.status==='suspended'" (click)="openLift()">Lift Suspension</button>
             <button class="btn btn-danger btn-sm" type="button" (click)="openDelete()">Delete account</button>
@@ -63,6 +64,7 @@ import { StudentProfile, Task, Note, Subject } from '../../../core/models';
           <div class="detail-item"><span class="k">Year Level</span><strong>{{s.yearLevel}}</strong></div>
           <div class="detail-item"><span class="k">Section</span><strong>{{s.section}}</strong></div>
           <div class="detail-item"><span class="k">Role</span><strong>{{s.role}}</strong></div>
+          <div class="detail-item" *ngIf="s.studentEmail"><span class="k">Student Email</span><strong>{{s.studentEmail}}</strong></div>
           <div class="detail-item"><span class="k">Joined</span><strong>{{joined(s.createdAt)}}</strong></div>
         </div>
         <div class="bio-block" *ngIf="s.suspensionReason">
@@ -142,6 +144,22 @@ import { StudentProfile, Task, Note, Subject } from '../../../core/models';
       </section>
     </div>
   </ng-container>
+
+  <div class="modal-backdrop" *ngIf="editTarget()" (click)="closeEdit()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editTitle" (click)="$event.stopPropagation()">
+      <div class="modal-header"><div><h3 id="editTitle">Edit Academic Details</h3></div><button class="icon-btn" type="button" (click)="closeEdit()" [disabled]="acting()">✕</button></div>
+      <div class="modal-body">
+        <p><strong>{{student()?.displayName}}</strong> · Student ID {{student()?.studentId || '—'}}</p>
+        <div class="field"><label>Course</label><select [(ngModel)]="editForm.course" name="editCourse"><option *ngFor="let c of courses()" [value]="c">{{c}}</option></select></div>
+        <div class="field-grid">
+          <div class="field"><label>Year Level</label><select [(ngModel)]="editForm.yearLevel" name="editYearLevel"><option *ngFor="let y of years" [value]="y">{{y}}</option></select></div>
+          <div class="field"><label>Section</label><select [(ngModel)]="editForm.section" name="editSection"><option *ngFor="let s of sections" [value]="s">{{s}}</option></select></div>
+        </div>
+        <p class="error" *ngIf="editError()">{{editError()}}</p>
+      </div>
+      <div class="modal-footer"><button class="btn btn-outline" type="button" (click)="closeEdit()" [disabled]="acting()">Cancel</button><button class="btn btn-primary" type="button" (click)="saveEdit()" [disabled]="acting()">{{acting() ? 'Saving...' : 'Save Changes'}}</button></div>
+    </div>
+  </div>
 
   <div class="modal-backdrop" *ngIf="suspendTarget()" (click)="suspendTarget.set(false)">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="suspendTitle" (click)="$event.stopPropagation()">
@@ -287,6 +305,7 @@ import { StudentProfile, Task, Note, Subject } from '../../../core/models';
     .empty { padding:1.5rem 1rem; text-align:center; font-size:.82rem; color:#8a98ac; border:1px dashed #d3e0f2; border-radius:12px; background:#fbfdff; }
 
     .modal .error { margin:.85rem 0 0; }
+    .field-grid { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; }
     @media (max-width: 980px) {
       .grid { grid-template-columns:1fr; }
       .profile-hero { flex-direction:column; }
@@ -312,6 +331,12 @@ export class AdminStudentProfileComponent implements OnInit {
   loading = signal(true);
   acting = signal(false);
   actionError = signal('');
+  editTarget = signal(false);
+  editError = signal('');
+  courses = signal<string[]>([...COURSES]);
+  years = [...YEAR_LEVELS];
+  sections = [...SECTIONS];
+  editForm = { course: COURSES[0], yearLevel: YEAR_LEVELS[0], section: SECTIONS[0] };
   suspendTarget = signal(false);
   suspendReason = '';
   liftTarget = signal(false);
@@ -387,6 +412,48 @@ export class AdminStudentProfileComponent implements OnInit {
   }
   initials(name: string) { const parts = (name || '').trim().split(/\s+/).filter(Boolean); if (!parts.length) return '?'; if (parts.length === 1) return parts[0].slice(0,2).toUpperCase(); return (parts[0][0] + parts[parts.length-1][0]).toUpperCase(); }
 
+  openEdit(s: StudentProfile) {
+    this.editError.set('');
+    this.editForm = {
+      course: s.course || COURSES[0],
+      yearLevel: s.yearLevel || YEAR_LEVELS[0],
+      section: s.section || SECTIONS[0],
+    };
+    this.editTarget.set(true);
+    void this.loadCourseOptions(this.editForm.course);
+  }
+  private async loadCourseOptions(current: string) {
+    try {
+      const list = await this.data.getCourses();
+      if (list.length) {
+        const names = list.map(c => c.name);
+        if (current && !names.includes(current)) names.unshift(current);
+        this.courses.set(names);
+      }
+    } catch { /* keep fallback options */ }
+  }
+  closeEdit() { if (!this.acting()) { this.editTarget.set(false); this.editError.set(''); } }
+  async saveEdit() {
+    const s = this.student();
+    if (!s || this.acting()) return;
+    this.acting.set(true);
+    this.editError.set('');
+    try {
+      await this.data.updateStudent(s.uid, {
+        course: this.editForm.course,
+        yearLevel: this.editForm.yearLevel,
+        section: this.editForm.section,
+      });
+      this.editTarget.set(false);
+      await this.load();
+      this.successDialog.set({ title: 'Academic details updated', message: `${s.displayName}'s course, year level, and section have been updated.` });
+    } catch (e: any) {
+      this.editError.set(e?.message || 'Failed to update academic details.');
+    } finally {
+      this.acting.set(false);
+    }
+  }
+
   openSuspend() { this.actionError.set(''); this.suspendReason = ''; this.suspendTarget.set(true); }
   openDelete() { this.actionError.set(''); this.deleteTarget.set(this.student()); }
   async confirmSuspend() { const s = this.student(); if (!s) return; const reason = this.suspendReason.trim(); if (reason.length < 10) { this.actionError.set('Suspension reason must be at least 10 characters.'); return; } this.acting.set(true); this.actionError.set(''); try { await this.data.suspendStudent(s.uid, reason); this.suspendTarget.set(false); await this.load(); } catch (e:any) { this.actionError.set(e?.message || 'Failed to suspend student.'); } finally { this.acting.set(false); } }
@@ -428,7 +495,8 @@ export class AdminStudentProfileComponent implements OnInit {
 
   @HostListener('document:keydown.escape')
   onEscape() {
-    if (this.liftTarget()) this.closeLift();
+    if (this.editTarget()) this.closeEdit();
+    else if (this.liftTarget()) this.closeLift();
     else if (this.suspendTarget()) this.suspendTarget.set(false);
   }
 }

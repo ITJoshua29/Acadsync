@@ -34,7 +34,7 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../../core/models';
           <span class="meta-pill">{{form.yearLevel}}</span>
           <span class="meta-pill">Section {{form.section}}</span>
         </div>
-        <p class="hero-email">{{auth.profile()?.email}}</p>
+        <p class="hero-email">{{auth.studentProfile()?.studentEmail || auth.profile()?.email}}</p>
       </div>
     </div>
     <div class="hero-side">
@@ -51,17 +51,18 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../../core/models';
         </span>
         <div class="panel-copy">
           <h2>Personal Information</h2>
-          <p>Update your name, photo, and academic details.</p>
+          <p>Update your name and photo. Academic details are managed by the administrator.</p>
         </div>
       </header>
       <form (ngSubmit)="save()" class="form">
         <div class="field"><label>Display Name</label><input [(ngModel)]="form.displayName" name="displayName" required /></div>
         <h4 class="form-sub">Academic details</h4>
-        <div class="field"><label>Course</label><select [(ngModel)]="form.course" name="course"><option *ngFor="let c of courses" [value]="c">{{c}}</option></select></div>
+        <div class="field"><label>Course</label><input [value]="form.course" disabled /></div>
         <div class="field-grid">
-          <div class="field"><label>Year Level</label><select [(ngModel)]="form.yearLevel" name="yearLevel"><option *ngFor="let y of years" [value]="y">{{y}}</option></select></div>
-          <div class="field"><label>Section</label><select [(ngModel)]="form.section" name="section"><option *ngFor="let s of sections" [value]="s">{{s}}</option></select></div>
+          <div class="field"><label>Year Level</label><input [value]="form.yearLevel" disabled /></div>
+          <div class="field"><label>Section</label><input [value]="form.section" disabled /></div>
         </div>
+        <p class="locked-note">Course, year level, and section can only be changed by an administrator.</p>
         <p class="error" *ngIf="error()">{{error()}}</p>
         <div class="form-actions">
           <button class="btn btn-primary" type="submit" [disabled]="saving()">{{saving() ? 'Saving...' : 'Save Changes'}}</button>
@@ -82,7 +83,8 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../../core/models';
         </header>
         <div class="detail-grid">
           <div class="detail-item highlight"><span class="k">Student ID</span><strong class="uid">{{auth.studentProfile()?.studentId || '—'}}</strong></div>
-          <div class="detail-item"><span class="k">Email</span><strong>{{auth.profile()?.email}}</strong></div>
+          <div class="detail-item"><span class="k">Student Email</span><strong>{{auth.studentProfile()?.studentEmail || '—'}}</strong></div>
+          <div class="detail-item"><span class="k">Gmail</span><strong>{{auth.profile()?.email}}</strong></div>
           <div class="detail-item"><span class="k">Course</span><strong>{{auth.studentProfile()?.course}}</strong></div>
           <div class="detail-item"><span class="k">Year / Section</span><strong>{{auth.studentProfile()?.yearLevel}} • {{auth.studentProfile()?.section}}</strong></div>
           <div class="detail-item"><span class="k">Semester</span><strong>{{auth.studentProfile()?.semester || '1st Semester'}}</strong></div>
@@ -195,6 +197,8 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../../core/models';
     .field-grid { display:grid; grid-template-columns:1fr 1fr; gap:.9rem; }
     .form-actions { display:flex; justify-content:flex-end; margin-top:.15rem; }
     .form-actions .btn { width:auto; }
+    .field input:disabled { background:#f5f7fb; color:#51637d; cursor:not-allowed; }
+    .locked-note { margin:-.25rem 0 0; font-size:.76rem; line-height:1.45; color:#7c8ba1; }
     .error { margin:0; padding:.6rem .75rem; font-size:.8rem; color:#b3261e; background:#fdf3f2; border:1px solid #f6d5d0; border-radius:9px; }
 
     /* Account details */
@@ -305,11 +309,6 @@ export class StudentProfileComponent implements OnInit {
       this.form.photoURL = photoURL;
       if (this.photoPreview()) { URL.revokeObjectURL(this.photoPreview()); this.photoPreview.set(''); }
       await this.auth.updateOwnProfile({ displayName: this.form.displayName.trim(), photoURL } as any);
-      await this.data.updateStudent(uid, {
-        course: this.form.course,
-        yearLevel: this.form.yearLevel,
-        section: this.form.section,
-      });
       await this.auth.loadProfile(uid);
       this.saved.set(true);
     } catch (e: any) { this.error.set(e?.message || 'Failed to save profile.'); }

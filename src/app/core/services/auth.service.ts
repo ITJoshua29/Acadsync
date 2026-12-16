@@ -16,6 +16,7 @@ import {
   signInWithPopup,
   signInWithRedirect,
   signOut,
+  updateEmail,
   updatePassword,
   updateProfile,
   User,
@@ -26,8 +27,8 @@ import { doc, getDoc, getFirestore, serverTimestamp, setDoc, updateDoc } from 'f
 import { auth, db } from '../firebase';
 import { AdminProfile, AppUser, COURSES, SECTIONS, StudentProfile, YEAR_LEVELS } from '../models';
 import { environment } from '../../../environments/environment';
-import { isRegistrationStudentId, isStudentId, generateStudentId, studentLoginEmail } from '../utils/student-id';
-import { emailLookupKey } from '../utils/email-lookup';
+import { isRegistrationStudentId, isStudentId, isSyntheticStudentLoginEmail, generateStudentId, studentLoginEmail } from '../utils/student-id';
+import { emailLookupKey, studentIdLookupKey } from '../utils/email-lookup';
 import { adminIdFromUid } from '../utils/uid';
 import { EmailService } from './email.service';
 
@@ -70,7 +71,8 @@ export class AuthService {
     getRedirectResult(auth).then(async (cred) => {
       if (cred?.user) {
         await this.loadProfile(cred.user.uid);
-        if (!this.profile()) {
+        const existing = this.profile();
+        if (!existing) {
           const googleCred = GoogleAuthProvider.credentialFromResult(cred);
           if (await this.promptGoogleLinkIfExisting(cred.user, googleCred)) return;
           try {
@@ -81,6 +83,8 @@ export class AuthService {
             this.profile.set(null);
             this.needsGoogleProfile.set(true);
           }
+        } else if (existing.role === 'student') {
+          await this.afterStudentSignIn(existing as StudentProfile).catch(() => undefined);
         }
       }
     }).catch(() => { /* ignore redirect errors; user can retry */ });
@@ -161,32 +165,38 @@ export class AuthService {
     }
 
     // The system generates the Student ID; the student never types one.
-    // Firebase Auth requires an email, so the ID is expanded into a private
-    // synthetic address. A collision means the ID is already taken, so a new
-    // one is generated and tried again.
+    // The student's real Gmail is used as the Firebase Auth email so Firebase
+    // password-reset emails reach the actual inbox. The Student ID is linked
+    // through a hashed lookup document for Student-ID sign-in.
     const MAX_ATTEMPTS = 8;
-    let cred: UserCredential | null = null;
     let studentId = '';
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       const candidate = generateStudentId();
       if (!isRegistrationStudentId(candidate)) continue;
       try {
-        cred = await createUserWithEmailAndPassword(auth, studentLoginEmail(candidate), data.password);
-        studentId = candidate;
-        break;
-      } catch (e: any) {
-        if (e?.code === 'auth/email-already-in-use') continue;
-        if (e?.code === 'auth/weak-password') {
-          throw new Error('Password must be at least 6 characters.');
-        }
-        throw new Error(this.friendlyAuthError(e));
-      }
+        const idSnap = await getDoc(doc(db, 'studentLookups', await studentIdLookupKey(candidate)));
+        if (!idSnap.exists()) { studentId = candidate; break; }
+      } catch { /* try another ID */ }
     }
-    if (!cred) {
+    if (!studentId) {
       throw new Error('Could not generate a unique Student ID right now. Please try again.');
     }
 
+    let cred: UserCredential;
+    try {
+      cred = await createUserWithEmailAndPassword(auth, contactEmail, data.password);
+    } catch (e: any) {
+      if (e?.code === 'auth/weak-password') {
+        throw new Error('Password must be at least 6 characters.');
+      }
+      if (e?.code === 'auth/email-already-in-use') {
+        throw new Error('This Gmail is already linked to another account. Sign in with your Student ID or use a different Gmail.');
+      }
+      throw new Error(this.friendlyAuthError(e));
+    }
+
     await updateProfile(cred.user, { displayName });
+    const studentEmail = await this.generateUniqueStudentEmail(displayName, cred.user.uid);
     const profile: StudentProfile = {
       uid: cred.user.uid,
       email: contactEmail,
@@ -200,6 +210,7 @@ export class AuthService {
       status: 'approved',
       createdAt: Date.now(),
     };
+    if (studentEmail) profile.studentEmail = studentEmail;
     try {
       await setDoc(doc(db, 'users', cred.user.uid), { ...profile, _created: serverTimestamp() });
     } catch (e) {
@@ -209,16 +220,26 @@ export class AuthService {
       this.profile.set(null);
       throw e;
     }
-    // Store a lookup document so "Forgot Student ID" can find this account
-    // later. The document ID is a hash of the Gmail, never the email itself.
+    // Store lookup documents so Student ID login, school-email login, and
+    // "Forgot Student ID" can find this account later. Document IDs are
+    // hashes, never the raw email or Student ID.
     try {
-      await setDoc(doc(db, 'studentLookups', lookupKey), {
+      const authEmail = cred.user.email || contactEmail;
+      const base: Record<string, any> = {
         uid: cred.user.uid,
         studentId,
         displayName,
+        contactEmail,
+        studentEmail: studentEmail || '',
+        authEmail,
         updatedAt: Date.now(),
-      });
-    } catch { /* best effort; sign-in still works without the lookup */ }
+      };
+      await setDoc(doc(db, 'studentLookups', lookupKey), base);
+      await setDoc(doc(db, 'studentLookups', await studentIdLookupKey(studentId)), base);
+      if (studentEmail) {
+        await setDoc(doc(db, 'studentLookups', await emailLookupKey(studentEmail)), base);
+      }
+    } catch { /* best effort; Gmail login still works */ }
     // Notify admins of the new registration. The title states what the alert is
     // for; the subject line carries the student details.
     try {
@@ -307,55 +328,74 @@ export class AuthService {
     let profile: StudentProfile | null = null;
 
     try {
-      // The Student ID is generated by the system. A private synthetic address
-      // is used for Auth, so only the numeric ID is shown to the student.
+      // The Student ID is generated by the system. The student's Gmail is the
+      // Firebase Auth email, so Firebase password-reset emails reach the real
+      // inbox; a lookup document maps the Student ID to this account.
+      let generatedId = '';
       for (let attempt = 0; attempt < 8; attempt++) {
         const candidate = generateStudentId();
         if (!isRegistrationStudentId(candidate)) continue;
         try {
-          cred = await createUserWithEmailAndPassword(secondaryAuth, studentLoginEmail(candidate), data.password);
-          profile = {
-            uid: cred.user.uid,
-            email: contactEmail,
-            studentId: candidate,
-            role: 'student',
-            displayName,
-            course,
-            yearLevel,
-            semester: '1st Semester',
-            section,
-            status: 'approved',
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-            idGeneratedAt: Date.now(),
-          };
-          break;
-        } catch (e: any) {
-          if (e?.code === 'auth/email-already-in-use') continue;
-          if (e?.code === 'auth/weak-password') {
-            throw new Error('Temporary password must be at least 6 characters.');
-          }
-          if (e?.code === 'auth/invalid-email') {
-            throw new Error("Enter a valid Gmail address for the student.");
-          }
-          throw e;
-        }
+          const idSnap = await getDoc(doc(db, 'studentLookups', await studentIdLookupKey(candidate)));
+          if (!idSnap.exists()) { generatedId = candidate; break; }
+        } catch { /* try another ID */ }
       }
-      if (!cred || !profile) {
+      if (!generatedId) {
         throw new Error('Could not generate a unique Student ID right now. Please try again.');
       }
+      try {
+        cred = await createUserWithEmailAndPassword(secondaryAuth, contactEmail, data.password);
+      } catch (e: any) {
+        if (e?.code === 'auth/weak-password') {
+          throw new Error('Temporary password must be at least 6 characters.');
+        }
+        if (e?.code === 'auth/invalid-email') {
+          throw new Error("Enter a valid Gmail address for the student.");
+        }
+        if (e?.code === 'auth/email-already-in-use') {
+          throw new Error('This Gmail is already linked to another account.');
+        }
+        throw e;
+      }
+      profile = {
+        uid: cred.user.uid,
+        email: contactEmail,
+        studentId: generatedId,
+        role: 'student',
+        displayName,
+        course,
+        yearLevel,
+        semester: '1st Semester',
+        section,
+        status: 'approved',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        idGeneratedAt: Date.now(),
+      };
 
+      const studentEmail = await this.generateUniqueStudentEmail(displayName, cred.user.uid);
+      if (studentEmail) profile.studentEmail = studentEmail;
       await updateProfile(cred.user, { displayName });
       await setDoc(doc(secondaryDb, 'users', cred.user.uid), { ...profile, _created: serverTimestamp() });
-      // The lookup document powers "Forgot Student ID". It is best-effort.
+      // The lookup documents power Student ID / school email / Gmail sign-in
+      // and "Forgot Student ID". They are best-effort.
       try {
-        await setDoc(doc(secondaryDb, 'studentLookups', lookupKey), {
+        const authEmail = cred.user.email || contactEmail;
+        const base: Record<string, any> = {
           uid: cred.user.uid,
           studentId: profile.studentId,
           displayName,
+          contactEmail,
+          studentEmail: studentEmail || '',
+          authEmail,
           updatedAt: Date.now(),
-        });
-      } catch { /* sign-in still works without the lookup */ }
+        };
+        await setDoc(doc(secondaryDb, 'studentLookups', lookupKey), base);
+        await setDoc(doc(secondaryDb, 'studentLookups', await studentIdLookupKey(profile.studentId!)), base);
+        if (studentEmail) {
+          await setDoc(doc(secondaryDb, 'studentLookups', await emailLookupKey(studentEmail)), base);
+        }
+      } catch { /* Gmail sign-in still works without the lookup */ }
     } catch (e: any) {
       // Never leave an orphaned Auth account when the profile write fails.
       if (cred) {
@@ -415,10 +455,26 @@ export class AuthService {
     };
   }
 
+  /**
+   * Resolves the contact Gmail for a student lookup (used when "Forgot
+   * Student ID" is given the generated @student.edu.ph email).
+   */
+  async contactEmailForStudentLookup(email: string): Promise<string | null> {
+    try {
+      const snap = await getDoc(doc(db, 'studentLookups', await emailLookupKey(email)));
+      if (!snap.exists()) return null;
+      const data = snap.data() as { contactEmail?: unknown };
+      if (typeof data?.contactEmail === 'string' && data.contactEmail) return data.contactEmail;
+      if (/@gmail\.com$/i.test(email.trim())) return email.trim().toLowerCase();
+      return null;
+    } catch { return null; }
+  }
+
   async login(identifier: string, password: string) {
     this.error.set(null);
-    // Students sign in with their 10-digit Student ID. Existing accounts and
-    // administrators can still use their email address.
+    // Students sign in with their 10-digit Student ID or generated school
+    // email (e.g. name@student.edu.ph). Existing accounts and administrators
+    // can still use their sign-in email address.
     const trimmed = identifier.trim();
     if (/^\d+$/.test(trimmed) && !isStudentId(trimmed)) {
       throw new Error('Student ID must be 10 digits.');
@@ -437,37 +493,61 @@ export class AuthService {
       let cred: UserCredential | null = null;
       try {
         cred = await signInWithEmailAndPassword(auth, email, password);
-        // Migrate older admin passwords to the configured one.
-        try { await updatePassword(cred!.user, environment.demo.adminPassword); } catch { /* ignore */ }
       } catch (e: any) {
         if (e?.code === 'auth/unauthorized-domain') {
           const err: any = new Error(this.friendlyAuthError(e));
           err.code = e.code;
           throw err;
         }
-        /* ignore */
+        // Older admin accounts may still use a legacy password, or the
+        // configured admin may not have a Firebase Auth user yet.
+        cred = await this.signInAdminWithFallback(email, password);
+        if (!cred) {
+          try {
+            const seededPassword = await this.bootstrapAdminIfNeeded(email, password);
+            if (seededPassword) cred = await signInWithEmailAndPassword(auth, email, seededPassword);
+          } catch (seedErr: any) {
+            const err: any = new Error(this.friendlyAuthError(seedErr));
+            err.code = seedErr?.code;
+            throw err;
+          }
+        }
       }
       if (!cred) {
         throw new Error('Invalid administrator credentials.');
       }
+      // Migrate older admin passwords to the configured one.
+      try { await updatePassword(cred.user, environment.demo.adminPassword); } catch { /* ignore */ }
       await this.loadProfile(cred.user.uid);
       const p = await this.ensureProfile(cred.user);
       await this.assertStudentStatus(p);
       return p;
     }
 
-    // Fall through to existing student authentication.
-    let cred: UserCredential;
-    try {
-      cred = await signInWithEmailAndPassword(auth, email, password);
-    } catch (e: any) {
-      if (e?.code === 'auth/invalid-credential' || e?.code === 'auth/user-not-found') {
-        const isAdminEmail = email.toLowerCase() === environment.demo.adminEmail.toLowerCase();
-        const seededPassword = await this.bootstrapAdminIfNeeded(email, password);
+    // Resolve Student ID / school email / Gmail to the Firebase Auth email.
+    const candidates = await this.loginEmailCandidates(trimmed);
+    let cred: UserCredential | null = null;
+    let authError: any = null;
+    for (const candidate of candidates) {
+      try {
+        cred = await signInWithEmailAndPassword(auth, candidate, password);
+        authError = null;
+        break;
+      } catch (e: any) {
+        authError = e;
+        if (e?.code === 'auth/unauthorized-domain' || e?.code === 'auth/too-many-requests' || e?.code === 'auth/network-request-failed') break;
+      }
+    }
+    if (!cred) {
+      const e = authError;
+      if (e?.code === 'auth/invalid-credential' || e?.code === 'auth/user-not-found' || e?.code === 'auth/wrong-password' || e?.code === 'auth/invalid-email') {
+        const signInEmail = candidates[0] || email;
+        const isAdminEmail = signInEmail.toLowerCase() === environment.demo.adminEmail.toLowerCase();
+        const seededPassword = await this.bootstrapAdminIfNeeded(signInEmail, password);
         if (seededPassword) {
-          cred = await signInWithEmailAndPassword(auth, email, seededPassword);
+          cred = await signInWithEmailAndPassword(auth, signInEmail, seededPassword);
         } else if (isAdminEmail) {
-          const adminCred = await this.signInAdminWithFallback(email, password);
+          const adminCred = await this.signInAdminWithFallback(signInEmail, password);
           if (adminCred) {
             cred = adminCred;
           } else {
@@ -489,7 +569,161 @@ export class AuthService {
     await this.loadProfile(cred.user.uid);
     const p = await this.ensureProfile(cred.user);
     await this.assertStudentStatus(p);
+    if (p?.role === 'student') await this.afterStudentSignIn(p as StudentProfile);
     return p;
+  }
+
+  /** Firebase Auth email candidates for a Student ID or email login identifier. */
+  private async loginEmailCandidates(identifier: string): Promise<string[]> {
+    const trimmed = identifier.trim();
+    if (!trimmed) return [trimmed];
+    const candidates: string[] = [];
+    const add = (value: unknown) => {
+      if (typeof value === 'string' && value && !candidates.includes(value)) candidates.push(value);
+    };
+
+    if (isStudentId(trimmed)) {
+      try {
+        const snap = await getDoc(doc(db, 'studentLookups', await studentIdLookupKey(trimmed)));
+        if (snap.exists()) {
+          const data = snap.data() as { authEmail?: unknown; contactEmail?: unknown; studentEmail?: unknown };
+          add(data.authEmail);
+          add(data.contactEmail);
+          add(data.studentEmail);
+        }
+      } catch { /* fall through to legacy synthetic auth email */ }
+      // Older accounts were created with a synthetic Firebase Auth email.
+      add(studentLoginEmail(trimmed));
+      return candidates;
+    }
+
+    if (!trimmed.includes('@')) return [trimmed];
+    try {
+      const snap = await getDoc(doc(db, 'studentLookups', await emailLookupKey(trimmed)));
+      if (snap.exists()) {
+        const data = snap.data() as {
+          studentId?: unknown; authEmail?: unknown; contactEmail?: unknown; studentEmail?: unknown;
+        };
+        add(data.authEmail);
+        add(data.contactEmail);
+        if (typeof data.studentId === 'string' && isStudentId(data.studentId)) {
+          add(studentLoginEmail(data.studentId));
+        }
+        add(data.studentEmail);
+      }
+    } catch { /* fall back to the typed address */ }
+    add(trimmed);
+    return candidates;
+  }
+
+  /**
+   * Runs after a student signs in: backfills the generated school email,
+   * ensures Student ID / email lookups exist, and migrates older accounts
+   * from the synthetic Firebase Auth address to the student's real Gmail so
+   * Firebase password-reset emails are delivered. Best-effort throughout.
+   */
+  private async afterStudentSignIn(p: StudentProfile): Promise<void> {
+    await this.ensureStudentEmail(p);
+    const sp = (this.profile() as StudentProfile | null) || p;
+    if (!sp.studentId || !isStudentId(sp.studentId)) return;
+
+    const user = auth.currentUser;
+    const currentAuth = (user?.email || '').trim().toLowerCase();
+    const contactEmail = (sp.email || '').trim().toLowerCase();
+
+    // Older email/password students used a synthetic Auth address. Once they
+    // sign in with their password, move the Auth email to their real Gmail
+    // (the Gmail is already reserved to this account by its lookup document).
+    if (user && isSyntheticStudentLoginEmail(currentAuth) && /^[^\s@]+@gmail\.com$/i.test(contactEmail)) {
+      // Ensure lookups work with either address before changing Auth.
+      await this.syncStudentLookups(sp, currentAuth);
+      try {
+        await updateEmail(user, contactEmail);
+        await this.syncStudentLookups(sp, contactEmail);
+        return;
+      } catch { /* keep the synthetic login; sync below records the actual state */ }
+    }
+    await this.syncStudentLookups(sp, currentAuth);
+  }
+
+  /** Writes the lookup documents for Gmail, school email, and Student ID. */
+  private async syncStudentLookups(sp: StudentProfile, authEmail: string | null | undefined): Promise<void> {
+    if (!sp?.uid || !sp.studentId || !isStudentId(sp.studentId)) return;
+    const contactEmail = (sp.email || '').trim().toLowerCase();
+    const studentEmail = (sp.studentEmail || '').trim().toLowerCase();
+    const actualAuth = (authEmail || '').trim().toLowerCase();
+    const base: Record<string, any> = {
+      uid: sp.uid,
+      studentId: sp.studentId,
+      displayName: sp.displayName || 'Student',
+      contactEmail,
+      studentEmail,
+      authEmail: actualAuth,
+      updatedAt: Date.now(),
+    };
+    const writes: Promise<void>[] = [];
+    try {
+      if (contactEmail) {
+        writes.push(setDoc(doc(db, 'studentLookups', await emailLookupKey(contactEmail)), base));
+      }
+      if (studentEmail) {
+        writes.push(setDoc(doc(db, 'studentLookups', await emailLookupKey(studentEmail)), base));
+      }
+      writes.push(setDoc(doc(db, 'studentLookups', await studentIdLookupKey(sp.studentId)), base));
+      await Promise.all(writes.map(p => p.catch(() => undefined)));
+    } catch { /* best effort */ }
+  }
+
+  /**
+   * Creates a unique school login email (firstname.lastname@student.edu.ph)
+   * for a student account. The student's Gmail remains the contact address.
+   */
+  private async generateUniqueStudentEmail(displayName: string, uid: string): Promise<string> {
+    const tokens = (displayName || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    let base = tokens.length > 1 ? `${tokens[0]}.${tokens[tokens.length - 1]}` : (tokens[0] || '');
+    base = base.slice(0, 40);
+    if (!base) {
+      const cleanUid = (uid || '').replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase();
+      base = `student${cleanUid || Date.now().toString(36)}`;
+    }
+    for (let i = 0; i < 50; i++) {
+      const candidate = `${base}${i === 0 ? '' : i + 1}@student.edu.ph`;
+      try {
+        const snap = await getDoc(doc(db, 'studentLookups', await emailLookupKey(candidate)));
+        if (!snap.exists()) return candidate;
+      } catch {
+        return i === 0 ? candidate : '';
+      }
+    }
+    return '';
+  }
+
+  /**
+   * Backfills the generated @student.edu.ph sign-in email for accounts created
+   * before the school email existed. Best-effort and runs after sign-in.
+   */
+  private async ensureStudentEmail(p: StudentProfile): Promise<void> {
+    if (p.studentEmail && /^[^@\s]+@student\.edu\.ph$/i.test(p.studentEmail)) return;
+    if (!p.studentId || !isStudentId(p.studentId)) return;
+    const studentEmail = await this.generateUniqueStudentEmail(p.displayName || 'Student', p.uid);
+    if (!studentEmail) return;
+    const payload: Record<string, any> = {
+      uid: p.uid,
+      studentId: p.studentId,
+      displayName: p.displayName || 'Student',
+      studentEmail,
+      contactEmail: p.email,
+      updatedAt: Date.now(),
+    };
+    const authEmail = auth.currentUser?.email;
+    if (authEmail) payload['authEmail'] = authEmail;
+    try {
+      await setDoc(doc(db, 'studentLookups', await emailLookupKey(studentEmail)), payload);
+      await updateDoc(doc(db, 'users', p.uid), { studentEmail } as any);
+      this.profile.set({ ...p, studentEmail } as StudentProfile);
+    } catch { /* best effort; the alias is retried on the next sign-in */ }
   }
 
   /**
@@ -574,7 +808,7 @@ export class AuthService {
       case 'auth/invalid-credential':
       case 'auth/wrong-password':
       case 'auth/user-not-found':
-        return 'Invalid Student ID/email or password. Students sign in with their 10-digit Student ID; administrators use their email.';
+        return 'Invalid Student ID/email or password. Students sign in with their 10-digit Student ID or @student.edu.ph email; administrators use their email.';
       case 'auth/weak-password':
         return 'Password must be at least 6 characters. Use the admin password (e.g., Joshua29) or click "Admin Demo".';
       case 'auth/too-many-requests':
@@ -583,6 +817,8 @@ export class AuthService {
         return 'Network error. Check your connection and try again.';
       case 'auth/email-already-in-use':
         return 'This email is already registered. Try signing in or use "Forgot password?".';
+      case 'auth/account-exists-with-different-credential':
+        return 'This Gmail is already registered with an AcadSync password account. Sign in with your Student ID or school email, or enter your password to connect Google.';
       case 'auth/operation-not-allowed':
         return 'Email/password sign-in is not enabled in Firebase Console.';
       case 'auth/invalid-email':
@@ -646,6 +882,34 @@ export class AuthService {
     try {
       cred = await signInWithPopup(auth, provider);
     } catch (e: any) {
+      if (e?.code === 'auth/account-exists-with-different-credential' || e?.code === 'auth/credential-already-in-use') {
+        const googleCred = GoogleAuthProvider.credentialFromError(e);
+        const email = String(e?.customData?.email || '').trim().toLowerCase();
+        if (googleCred && email) {
+          try {
+            const lookupSnap = await getDoc(doc(db, 'studentLookups', await emailLookupKey(email)));
+            if (lookupSnap.exists()) {
+              const data = lookupSnap.data() as { studentId?: unknown; displayName?: unknown };
+              if (typeof data.studentId === 'string' && data.studentId) {
+                this.pendingGoogleCred = googleCred;
+                await signOut(auth).catch(() => {});
+                this.profile.set(null);
+                this.googleLinkPrompt.set({
+                  studentId: data.studentId,
+                  email,
+                  displayName: typeof data.displayName === 'string' ? data.displayName : undefined,
+                });
+                return { needsProfile: false, linkRequired: true };
+              }
+            }
+          } catch { /* fall through to the friendly error below */ }
+        }
+        const linkErr: any = new Error(
+          'This Gmail already has an AcadSync password account. Click "Continue with Google" again, or sign in with your Student ID or school email.'
+        );
+        linkErr.code = e?.code;
+        throw linkErr;
+      }
       const err: any = new Error(this.friendlyAuthError(e));
       err.code = e?.code;
       throw err;
@@ -678,6 +942,7 @@ export class AuthService {
         this.profile.set(null);
         throw new Error(sp.suspensionReason ? `Your account is suspended. Reason: ${sp.suspensionReason}` : 'Your account is suspended. Please contact the administrator.');
       }
+      await this.afterStudentSignIn(sp);
     }
     return { needsProfile: false };
   }
@@ -726,15 +991,25 @@ export class AuthService {
     if (!pending) {
       throw new Error('Google sign-in expired. Click "Continue with Google" again.');
     }
-    if (!password) throw new Error('Enter your password.');
-    let cred: UserCredential;
-    try {
-      cred = await signInWithEmailAndPassword(auth, studentLoginEmail(studentId), password);
-    } catch (e: any) {
-      if (e?.code === 'auth/invalid-credential' || e?.code === 'auth/wrong-password' || e?.code === 'auth/user-not-found') {
+    if (!password) throw new Error('Enter your account password.');
+    const candidates = await this.loginEmailCandidates(studentId);
+    let cred: UserCredential | null = null;
+    let authError: any = null;
+    for (const candidate of candidates) {
+      try {
+        cred = await signInWithEmailAndPassword(auth, candidate, password);
+        authError = null;
+        break;
+      } catch (e: any) {
+        authError = e;
+        if (e?.code === 'auth/too-many-requests' || e?.code === 'auth/network-request-failed' || e?.code === 'auth/unauthorized-domain') break;
+      }
+    }
+    if (!cred) {
+      if (authError?.code === 'auth/invalid-credential' || authError?.code === 'auth/wrong-password' || authError?.code === 'auth/user-not-found') {
         throw new Error('Incorrect password for this Student ID.');
       }
-      throw new Error(this.friendlyAuthError(e));
+      throw new Error(this.friendlyAuthError(authError));
     }
     try {
       await linkWithCredential(cred.user, pending);
@@ -750,6 +1025,7 @@ export class AuthService {
     await this.loadProfile(cred.user.uid);
     const p = await this.ensureProfile(cred.user);
     await this.assertStudentStatus(p);
+    if (p?.role === 'student') await this.afterStudentSignIn(p as StudentProfile);
   }
 
   cancelGoogleLink() {
@@ -786,6 +1062,7 @@ export class AuthService {
     if (!studentId) studentId = generateStudentId();
 
     const displayName = (user.displayName || contactEmail.split('@')[0] || 'Student').trim().slice(0, 120);
+    const studentEmail = await this.generateUniqueStudentEmail(displayName, user.uid);
     const profile: StudentProfile = {
       uid: user.uid,
       email: contactEmail,
@@ -800,15 +1077,24 @@ export class AuthService {
       status: 'approved',
       createdAt: Date.now(),
     };
+    if (studentEmail) profile.studentEmail = studentEmail;
 
     await setDoc(doc(db, 'users', user.uid), { ...profile, _created: serverTimestamp() });
     try {
-      await setDoc(doc(db, 'studentLookups', lookupKey), {
+      const base: Record<string, any> = {
         uid: user.uid,
         studentId,
         displayName,
+        contactEmail,
+        studentEmail: studentEmail || '',
+        authEmail: contactEmail,
         updatedAt: Date.now(),
-      });
+      };
+      await setDoc(doc(db, 'studentLookups', lookupKey), base);
+      await setDoc(doc(db, 'studentLookups', await studentIdLookupKey(studentId)), base);
+      if (studentEmail) {
+        await setDoc(doc(db, 'studentLookups', await emailLookupKey(studentEmail)), base);
+      }
     } catch { /* best effort */ }
     try {
       await setDoc(doc(db, 'adminNotifications', `reg_${user.uid}`), {
@@ -876,6 +1162,7 @@ export class AuthService {
     }
     if (!studentId) studentId = generateStudentId();
 
+    const studentEmail = await this.generateUniqueStudentEmail(data.displayName || user.displayName || 'Student', user.uid);
     const profile: StudentProfile = {
       uid: user.uid,
       email: contactEmail,
@@ -890,17 +1177,26 @@ export class AuthService {
       status: 'approved',
       createdAt: Date.now(),
     };
+    if (studentEmail) profile.studentEmail = studentEmail;
     await setDoc(doc(db, 'users', user.uid), { ...profile, _created: serverTimestamp() });
 
     // Reserve the Gmail and store the generated Student ID for recovery.
     if (lookupKey) {
       try {
-        await setDoc(doc(db, 'studentLookups', lookupKey), {
+        const base: Record<string, any> = {
           uid: user.uid,
           studentId,
           displayName: profile.displayName,
+          contactEmail,
+          studentEmail: studentEmail || '',
+          authEmail: contactEmail,
           updatedAt: Date.now(),
-        });
+        };
+        await setDoc(doc(db, 'studentLookups', lookupKey), base);
+        await setDoc(doc(db, 'studentLookups', await studentIdLookupKey(studentId)), base);
+        if (studentEmail) {
+          await setDoc(doc(db, 'studentLookups', await emailLookupKey(studentEmail)), base);
+        }
       } catch { /* best effort */ }
     }
 
@@ -942,12 +1238,70 @@ export class AuthService {
     return { profile, emailSent: delivery.sent, emailReason: delivery.reason };
   }
 
-  async resetPassword(email: string) {
+  /**
+   * Sends a Firebase password-reset email to the real account email.
+   * Accepts Gmail, generated @student.edu.ph email, Student ID, or the
+   * administrator email. Student lookup documents resolve these identifiers
+   * to the account's Firebase Auth email (the student's Gmail), so the reset
+   * link is delivered to the actual inbox.
+   */
+  async resetPassword(identifier: string): Promise<{ sentTo: string }> {
     this.error.set(null);
+    const trimmed = (identifier || '').trim();
+    if (!trimmed) {
+      throw new Error('Enter your Gmail, @student.edu.ph email, or 10-digit Student ID.');
+    }
+    const isId = isStudentId(trimmed);
+    if (/^\d+$/.test(trimmed) && !isId) {
+      throw new Error('Student ID must be 10 digits.');
+    }
+    if (!isId && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(trimmed)) {
+      throw new Error('Enter a valid email address or 10-digit Student ID.');
+    }
+
+    let lookup: Record<string, any> | null = null;
+    if (isId) {
+      const snap = await getDoc(doc(db, 'studentLookups', await studentIdLookupKey(trimmed)));
+      if (snap.exists()) lookup = snap.data();
+      if (!lookup) {
+        throw new Error(
+          'This Student ID is not yet set up for email password reset. Sign in once with your Student ID and current password, then try Forgot Password again; or ask your administrator to reset it.'
+        );
+      }
+    } else {
+      const snap = await getDoc(doc(db, 'studentLookups', await emailLookupKey(trimmed)));
+      if (snap.exists()) lookup = snap.data();
+    }
+
+    let targetEmail: string;
+    if (lookup) {
+      const authEmail = typeof lookup['authEmail'] === 'string' ? lookup['authEmail'].trim().toLowerCase() : '';
+      if (!authEmail || isSyntheticStudentLoginEmail(authEmail)) {
+        throw new Error(
+          'This account is not yet set up to receive password reset emails. Sign in once with your Student ID and current password, then try Forgot Password again; or ask your administrator to reset it.'
+        );
+      }
+      targetEmail = authEmail;
+    } else {
+      if (isId || /@student\.edu\.ph$/i.test(trimmed)) {
+        throw new Error('No account was found for that Student ID or @student.edu.ph email.');
+      }
+      // Administrator accounts and any direct Firebase Auth accounts do not
+      // use student lookup documents; send the reset to the entered email.
+      targetEmail = trimmed.toLowerCase();
+    }
+
     try {
-      await sendPasswordResetEmail(auth, email);
+      await sendPasswordResetEmail(auth, targetEmail);
+      return { sentTo: targetEmail };
     } catch (e: any) {
-      const err: any = new Error(this.friendlyAuthError(e));
+      let message = this.friendlyAuthError(e);
+      if (e?.code === 'auth/user-not-found') {
+        message = 'No AcadSync account was found for that email address.';
+      } else if (e?.code === 'auth/too-many-requests') {
+        message = 'Too many reset requests. Please wait a few minutes and try again.';
+      }
+      const err: any = new Error(message);
       err.code = e?.code;
       throw err;
     }
