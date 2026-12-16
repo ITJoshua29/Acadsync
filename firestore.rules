@@ -33,20 +33,21 @@ service cloud.firestore {
         // unless it belongs to the configured administrator account.
         && (request.resource.data.role == 'student'
           || (request.resource.data.role == 'admin'
-            && request.auth.token.email.lower() == 'joshuaachas44@gmail.com' || request.auth.token.email.lower() == 'acadsync@admin.edu.ph'))
-        // Students created with an 8-digit Student ID sign in through a private
-        // synthetic address, so the contact Gmail does not have to match the
-        // auth email. The ID itself must match that synthetic address.
+            && (request.auth.token.email.lower() == 'joshuaachas44@gmail.com'
+              || request.auth.token.email.lower() == 'acadsync@admin.edu.ph')))
+        // Students created with a generated Student ID sign in through a
+        // private synthetic address, so the contact Gmail does not have to
+        // match the auth email. The ID itself must match that synthetic address.
         && (
           request.resource.data.email.lower() == request.auth.token.email.lower()
           || (request.resource.data.role == 'student'
             && request.resource.data.studentId is string
-            && request.resource.data.studentId.matches('^[0-9]{8}$')
+            && request.resource.data.studentId.matches('^([0-9]{8}|[0-9]{10})$')
             && request.resource.data.studentId + '@students.acadsync.app' == request.auth.token.email)
         )
         && (!('studentId' in request.resource.data) || (
           request.resource.data.studentId is string
-          && request.resource.data.studentId.matches('^[0-9]{8}$')
+          && request.resource.data.studentId.matches('^([0-9]{8}|[0-9]{10})$')
         ))
         && request.resource.data.createdAt is number
         && (!('status' in request.resource.data) || request.resource.data.status in ['pending', 'approved', 'suspended'])
@@ -60,9 +61,15 @@ service cloud.firestore {
         && (!('studentId' in resource.data) || request.resource.data.studentId == resource.data.studentId)
         && (!('studentId' in request.resource.data) || (
           request.resource.data.studentId is string
-          && request.resource.data.studentId.matches('^[0-9]{8}$')
+          && request.resource.data.studentId.matches('^([0-9]{8}|[0-9]{10})$')
         ))
         && (isAdmin() || request.resource.data.status == resource.data.status)
+        // Only an administrator can move a student to another course, year
+        // level, or section. Students may still update their name and photo.
+        && (isAdmin()
+          || (request.resource.data.get('course', null) == resource.data.get('course', null)
+            && request.resource.data.get('yearLevel', null) == resource.data.get('yearLevel', null)
+            && request.resource.data.get('section', null) == resource.data.get('section', null)))
         && (!('status' in request.resource.data) || request.resource.data.status in ['pending', 'approved', 'suspended']);
 
       allow delete: if isAdmin();
@@ -266,6 +273,60 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.read is bool;
       allow delete: if isAdmin() || (signedIn() && resource.data.recipientUid == request.auth.uid);
+    }
+
+    // ---------------------------------------------------------------------
+    // Student enrollments — a student reads and manages only their own
+    // enrollment records; administrators can read/manage all of them (e.g.
+    // the admin dashboard and account cleanup).
+    // ---------------------------------------------------------------------
+    match /enrollments/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow create: if isAdmin()
+        || (signedIn()
+          && request.resource.data.studentId == request.auth.uid
+          && request.resource.data.subjectId is string
+          && request.resource.data.subjectId.size() > 0
+          && request.resource.data.status is string
+          && request.resource.data.status in ['pending', 'approved', 'rejected']
+          && request.resource.data.createdAt is number);
+      allow update: if isAdmin()
+        || (signedIn()
+          && resource.data.studentId == request.auth.uid
+          && request.resource.data.studentId == resource.data.studentId
+          && request.resource.data.createdAt == resource.data.createdAt);
+      allow delete: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+    }
+
+    // ---------------------------------------------------------------------
+    // Gmail / Admin lookups — document IDs are SHA-256 hashes of the lowercased
+    // address, so a direct single-document get is safe for "Forgot Student ID"
+    // and "Forgot Admin ID" on the signed-out login page. Listing is admin-only
+    // so the collections cannot be enumerated.
+    // ---------------------------------------------------------------------
+    match /studentLookups/{key} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if (isAdmin() || signedIn())
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.studentId is string
+        && request.resource.data.studentId.matches('^([0-9]{8}|[0-9]{10})$')
+        && request.resource.data.updatedAt is number;
+      allow update: if (isAdmin() || signedIn())
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.studentId is string
+        && request.resource.data.studentId.matches('^([0-9]{8}|[0-9]{10})$')
+        && request.resource.data.updatedAt is number;
+      allow delete: if isAdmin();
+    }
+
+    match /adminLookups/{key} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.updatedAt is number;
+      allow delete: if isAdmin();
     }
 
     // Study buddy board: every member can browse requests, but only the author

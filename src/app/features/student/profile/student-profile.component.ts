@@ -35,7 +35,7 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../../core/models';
           <span class="meta-pill">{{form.yearLevel}}</span>
           <span class="meta-pill">Section {{form.section}}</span>
         </div>
-        <p class="hero-email">{{auth.profile()?.email}}</p>
+        <p class="hero-email">{{auth.studentProfile()?.studentEmail || auth.profile()?.email}}</p>
       </div>
     </div>
     <div class="hero-side">
@@ -67,6 +67,7 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../../core/models';
           <div class="field"><label>Year Level</label><input class="locked" [value]="form.yearLevel" readonly disabled aria-readonly="true" /></div>
           <div class="field"><label>Section</label><input class="locked" [value]="form.section" readonly disabled aria-readonly="true" /></div>
         </div>
+        <p class="locked-note">Course, year level, and section can only be changed by an administrator.</p>
         <p class="error" *ngIf="error()">{{error()}}</p>
         <div class="form-actions">
           <button class="btn btn-primary" type="submit" [disabled]="saving()">{{saving() ? 'Saving...' : 'Save Changes'}}</button>
@@ -87,7 +88,8 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../../core/models';
         </header>
         <div class="detail-grid">
           <div class="detail-item highlight"><span class="k">Student ID</span><strong class="uid">{{auth.studentProfile()?.studentId || '—'}}</strong></div>
-          <div class="detail-item"><span class="k">Email</span><strong>{{auth.profile()?.email}}</strong></div>
+          <div class="detail-item"><span class="k">Student Email</span><strong>{{auth.studentProfile()?.studentEmail || '—'}}</strong></div>
+          <div class="detail-item"><span class="k">Gmail</span><strong>{{auth.profile()?.email}}</strong></div>
           <div class="detail-item"><span class="k">Course</span><strong>{{auth.studentProfile()?.course}}</strong></div>
           <div class="detail-item"><span class="k">Year / Section</span><strong>{{auth.studentProfile()?.yearLevel}} • {{auth.studentProfile()?.section}}</strong></div>
           <div class="detail-item"><span class="k">Semester</span><strong>{{auth.studentProfile()?.semester || '1st Semester'}}</strong></div>
@@ -200,6 +202,8 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../../core/models';
     .field-grid { display:grid; grid-template-columns:1fr 1fr; gap:.9rem; }
     .form-actions { display:flex; justify-content:flex-end; margin-top:.15rem; }
     .form-actions .btn { width:auto; }
+    .field input:disabled { background:#f5f7fb; color:#51637d; cursor:not-allowed; }
+    .locked-note { margin:-.25rem 0 0; font-size:.76rem; line-height:1.45; color:#7c8ba1; }
     .error { margin:0; padding:.6rem .75rem; font-size:.8rem; color:#b3261e; background:#fdf3f2; border:1px solid #f6d5d0; border-radius:9px; }
 
     .lock-note { display:flex; align-items:flex-start; gap:.45rem; margin:0; font-size:.74rem; line-height:1.45; color:#7c8ba1; }

@@ -160,7 +160,7 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../core/models';
     </footer>
   </div>
 
-  <div class="auth-page" [class.register-mode]="showRegister()" [class.login-mode]="showLogin() || showForgot() || showForgotId() || showForgotAdminId()" *ngIf="showLogin() || showRegister() || showForgot() || showForgotId() || showForgotAdminId() || showCompleteProfile() || googleAccount()">
+  <div class="auth-page" [class.register-mode]="showRegister()" [class.login-mode]="showLogin() || showForgot() || showForgotId() || showForgotAdminId() || auth.googleLinkPrompt()" *ngIf="showLogin() || showRegister() || showForgot() || showForgotId() || showForgotAdminId() || showCompleteProfile() || googleAccount() || auth.googleLinkPrompt()">
     <div class="toast" *ngIf="toast()" role="status" aria-live="polite">
       <span class="toast-icon">✓</span>
       <p>{{toast()!.text}}</p>
@@ -205,10 +205,10 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../core/models';
           <p class="login-sub">Please enter your credentials to access your account.</p>
           <form class="auth-form login-form" (ngSubmit)="login()">
             <div class="auth-field">
-              <label>Student ID</label>
+              <label>Student ID or Email</label>
               <div class="input-wrap">
                 <svg class="input-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M5.2 19.4a6.9 6.9 0 0 1 13.6 0"/></svg>
-                <input [(ngModel)]="loginForm.email" name="email" type="text" required placeholder="Enter your 10-digit Student ID" />
+                <input [(ngModel)]="loginForm.email" name="email" type="text" required placeholder="10-digit ID or name@student.edu.ph" />
               </div>
             </div>
             <div class="auth-field">
@@ -288,9 +288,9 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../core/models';
 
         <ng-container *ngIf="showForgot()">
           <h1>Reset password</h1>
-          <p class="auth-sub">Enter your account email and we'll send a reset link. Students who sign in with a Student ID should ask their administrator to reset the password.</p>
+          <p class="auth-sub">Enter your Gmail or @student.edu.ph email (or your 10-digit Student ID) and we'll send a password reset link to your email account.</p>
           <form class="auth-form" (ngSubmit)="sendReset()">
-            <div class="auth-field"><label>Email</label><input [(ngModel)]="forgotEmail" name="forgotEmail" type="email" required placeholder="you@example.com" /></div>
+            <div class="auth-field"><label>Gmail or Student ID</label><input [(ngModel)]="forgotEmail" name="forgotEmail" type="text" required placeholder="you@gmail.com or 10-digit Student ID" /></div>
             <p class="error" *ngIf="error()">{{error()}}</p>
             <p class="success" *ngIf="success()">{{success()}}</p>
             <button class="auth-submit" type="submit" [disabled]="busy()">{{busy() ? 'Sending...' : 'Send reset email'}}</button>
@@ -300,9 +300,9 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../core/models';
 
         <ng-container *ngIf="showForgotId()">
           <h1>Find your Student ID</h1>
-          <p class="auth-sub">Enter the Gmail you used to register and we'll email your Student ID to it.</p>
+          <p class="auth-sub">Enter your Gmail or @student.edu.ph email and we'll email your Student ID to your Gmail.</p>
           <form class="auth-form" (ngSubmit)="sendStudentIdReminder()">
-            <div class="auth-field"><label>Gmail</label><input [(ngModel)]="forgotIdEmail" name="forgotIdEmail" type="email" required placeholder="you@gmail.com" /></div>
+            <div class="auth-field"><label>Gmail or Student Email</label><input [(ngModel)]="forgotIdEmail" name="forgotIdEmail" type="email" required placeholder="you@gmail.com or name@student.edu.ph" /></div>
             <p class="error" *ngIf="error()">{{error()}}</p>
             <button class="auth-submit" type="submit" [disabled]="busy()">{{busy() ? 'Sending...' : 'Email my Student ID'}}</button>
           </form>
@@ -331,6 +331,17 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../core/models';
           <p class="auth-sub" *ngIf="googleAccount()!.emailSent">We emailed it to <strong>{{googleAccount()!.email}}</strong>. You can also sign in with Google anytime.</p>
           <p class="error" *ngIf="!googleAccount()!.emailSent">We could not email the ID right now. Save the ID above and contact the administrator if needed.</p>
           <button class="auth-submit" type="button" (click)="continueAfterGoogle()">Continue to dashboard</button>
+        </ng-container>
+
+        <ng-container *ngIf="auth.googleLinkPrompt() as gl">
+          <h1>Connect your Google account</h1>
+          <p class="auth-sub">Your Gmail <strong>{{gl.email}}</strong> is already linked to Student ID <strong>{{gl.studentId}}</strong>. Enter your password once to connect Google. After this, "Continue with Google" signs you in directly.</p>
+          <form class="auth-form" (ngSubmit)="linkGoogle()">
+            <div class="auth-field"><label>Password</label><input [(ngModel)]="googleLinkPw" name="googleLinkPw" type="password" required placeholder="Enter your account password" /></div>
+            <p class="error" *ngIf="error()">{{error()}}</p>
+            <button class="auth-submit" type="submit" [disabled]="busy()">{{busy() ? 'Connecting...' : 'Connect Google & sign in'}}</button>
+          </form>
+          <div class="auth-back"><button class="link-btn" type="button" (click)="cancelGoogleLink()" [disabled]="busy()">← Back to sign in</button></div>
         </ng-container>
 
         <ng-container *ngIf="showCompleteProfile()">
@@ -877,6 +888,7 @@ export class HomeComponent implements OnInit {
   googleAccount = signal<{ studentId: string; email: string; emailSent: boolean } | null>(null);
   showLoginPw = signal(false); showRegPw = signal(false);
   busy = signal(false); error = signal(''); success = signal('');
+  googleLinkPw = '';
   toast = signal<{ type: 'success' | 'error'; text: string } | null>(null);
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   showRedirectFallback = signal(false);
@@ -900,7 +912,7 @@ export class HomeComponent implements OnInit {
     { title: 'SAD Case Template', desc: 'Reusable analysis document format.', tag: 'File' },
   ];
 
-  constructor(private auth: AuthService, private router: Router, private data: DataService, private email: EmailService) {
+  constructor(public auth: AuthService, private router: Router, private data: DataService, private email: EmailService) {
     effect(() => {
       const created = this.auth.googleRegistration();
       if (created) {
@@ -921,6 +933,9 @@ export class HomeComponent implements OnInit {
         this.showCompleteProfile.set(true);
         this.googleReg.displayName = this.auth.firebaseUser()?.displayName || '';
       }
+      if (this.auth.googleLinkPrompt()) {
+        this.openGoogleLink();
+      }
     });
   }
 
@@ -935,9 +950,33 @@ export class HomeComponent implements OnInit {
     } catch { /* keep the built-in fallback */ }
   }
 
-  openLogin() { this.error.set(''); this.success.set(''); this.showLogin.set(true); this.showRegister.set(false); this.showForgot.set(false); this.showForgotId.set(false); this.showForgotAdminId.set(false); this.showCompleteProfile.set(false); this.showRedirectFallback.set(false); }
+  openLogin() { this.auth.cancelGoogleLink(); this.error.set(''); this.success.set(''); this.showLogin.set(true); this.showRegister.set(false); this.showForgot.set(false); this.showForgotId.set(false); this.showForgotAdminId.set(false); this.showCompleteProfile.set(false); this.showRedirectFallback.set(false); }
+  openGoogleLink() {
+    this.error.set(''); this.success.set(''); this.googleLinkPw = '';
+    this.showLogin.set(false); this.showRegister.set(false); this.showForgot.set(false);
+    this.showForgotId.set(false); this.showForgotAdminId.set(false); this.showCompleteProfile.set(false);
+    this.googleAccount.set(null);
+  }
+  async linkGoogle() {
+    const prompt = this.auth.googleLinkPrompt();
+    if (!prompt) return;
+    this.error.set('');
+    if (!this.googleLinkPw) { this.error.set('Enter your password.'); return; }
+    this.busy.set(true);
+    try {
+      await this.auth.linkGoogleWithPassword(prompt.studentId, this.googleLinkPw);
+      this.googleLinkPw = '';
+      await this.goByRole();
+    } catch (e: any) { this.error.set(e?.message || 'Could not connect Google.'); }
+    finally { this.busy.set(false); }
+  }
+  cancelGoogleLink() {
+    if (this.busy()) return;
+    this.auth.cancelGoogleLink();
+    this.openLogin();
+  }
   openRegister() { this.error.set(''); this.success.set(''); this.regErrors.set({}); this.regTouched.set({}); this.showRegister.set(true); this.showLogin.set(false); this.showForgot.set(false); this.showForgotId.set(false); this.showForgotAdminId.set(false); this.showCompleteProfile.set(false); }
-  closeModals() { this.showLogin.set(false); this.showRegister.set(false); this.showForgot.set(false); this.showForgotId.set(false); this.showForgotAdminId.set(false); this.showCompleteProfile.set(false); this.error.set(''); this.success.set(''); this.dismissToast(); }
+  closeModals() { this.auth.cancelGoogleLink(); this.showLogin.set(false); this.showRegister.set(false); this.showForgot.set(false); this.showForgotId.set(false); this.showForgotAdminId.set(false); this.showCompleteProfile.set(false); this.error.set(''); this.success.set(''); this.dismissToast(); }
   showToast(type: 'success' | 'error', text: string) {
     this.toast.set({ type, text });
     if (this.toastTimer) clearTimeout(this.toastTimer);
@@ -948,7 +987,7 @@ export class HomeComponent implements OnInit {
     this.toast.set(null);
   }
   @HostListener('document:keydown.escape')
-  onEscape() { if (this.showLogin() || this.showRegister() || this.showForgot() || this.showForgotId() || this.showForgotAdminId() || this.showCompleteProfile()) this.closeModals(); }
+  onEscape() { if (this.showLogin() || this.showRegister() || this.showForgot() || this.showForgotId() || this.showForgotAdminId() || this.showCompleteProfile() || this.auth.googleLinkPrompt()) this.closeModals(); }
   openForgot() { this.error.set(''); this.success.set(''); this.forgotEmail = this.loginForm.email.includes('@') ? this.loginForm.email : ''; this.showForgot.set(true); this.showForgotId.set(false); this.showForgotAdminId.set(false); this.showLogin.set(false); }
   openForgotId() { this.error.set(''); this.success.set(''); this.forgotIdEmail = this.loginForm.email.includes('@') ? this.loginForm.email : ''; this.showForgotId.set(true); this.showForgot.set(false); this.showForgotAdminId.set(false); this.showLogin.set(false); }
   openForgotAdminId() { this.error.set(''); this.success.set(''); this.forgotAdminIdEmail = this.loginForm.email.includes('@') ? this.loginForm.email : ''; this.showForgotAdminId.set(true); this.showForgot.set(false); this.showForgotId.set(false); this.showLogin.set(false); }
@@ -956,19 +995,21 @@ export class HomeComponent implements OnInit {
   async sendStudentIdReminder() {
     this.error.set(''); this.success.set('');
     const email = this.forgotIdEmail.trim().toLowerCase();
-    if (!/^[^@\s]+@gmail\.com$/.test(email)) {
-      this.error.set('Enter the Gmail address you used to register.');
+    if (!/^[^@\s]+@(gmail\.com|student\.edu\.ph)$/i.test(email)) {
+      this.error.set('Enter the Gmail or @student.edu.ph email you used to register.');
       return;
     }
     this.busy.set(true);
     try {
       const match = await this.auth.findStudentIdByEmail(email);
       if (!match) {
-        this.error.set('No Student ID was found for that Gmail. If you signed up with Google, continue with Google instead.');
+        this.error.set('No Student ID was found for that email. If you signed up with Google, continue with Google instead.');
         return;
       }
+      const registeredEmail = await this.auth.contactEmailForStudentLookup(email);
+      const deliveryTo = registeredEmail || email;
       const delivery = await this.email.sendStudentIdEmail({
-        toEmail: email,
+        toEmail: deliveryTo,
         toName: match.displayName || 'Student',
         studentId: match.studentId,
       });
@@ -979,7 +1020,7 @@ export class HomeComponent implements OnInit {
       this.showForgotId.set(false);
       this.showLogin.set(true);
       this.loginForm.email = '';
-      this.showToast('success', `We emailed your Student ID to ${email}. Check your inbox, then sign in with it.`);
+      this.showToast('success', `We emailed your Student ID to ${deliveryTo}. Check your inbox, then sign in with it.`);
     } catch (e: any) {
       this.error.set(e?.message || 'Could not send the Student ID email. Please try again.');
     } finally {
@@ -1079,9 +1120,11 @@ export class HomeComponent implements OnInit {
       this.showRegister.set(false);
       this.showLogin.set(true);
       if (result.emailSent) {
-        this.showToast('success', `Account created. We sent your Student ID to ${result.profile.email}. Check your inbox, then sign in with it.`);
+        const schoolEmail = result.profile.studentEmail ? ` Your student email is ${result.profile.studentEmail}.` : '';
+        this.showToast('success', `Account created.${schoolEmail} We sent your Student ID to ${result.profile.email}. Check your inbox, then sign in with it.`);
       } else {
-        this.error.set('Your account was created, but we could not send the Student ID email. Please contact the administrator.');
+        const schoolEmail = result.profile.studentEmail ? ` Your student email is ${result.profile.studentEmail}.` : '';
+        this.error.set(`Your account was created, but we could not send the Student ID email.${schoolEmail} Please contact the administrator.`);
       }
     } catch (e: any) { this.error.set(e?.message || 'Registration failed.'); }
     finally { this.busy.set(false); }
@@ -1091,6 +1134,10 @@ export class HomeComponent implements OnInit {
     this.busy.set(true); this.error.set(''); this.success.set(''); this.showRedirectFallback.set(false);
     try {
       const res = await this.auth.loginWithGoogle();
+      if (res.linkRequired) {
+        this.openGoogleLink();
+        return;
+      }
       if (res.registered) {
         // Account was auto-created; show the Student ID page first.
         return;
@@ -1149,15 +1196,11 @@ export class HomeComponent implements OnInit {
   async sendReset() {
     this.error.set(''); this.success.set('');
     const identifier = this.forgotEmail.trim();
-    if (!identifier) { this.error.set('Please enter your email address.'); return; }
-    if (/^\d{8}$/.test(identifier)) {
-      this.error.set('Student passwords are reset by the administrator. Please contact your admin.');
-      return;
-    }
+    if (!identifier) { this.error.set('Please enter your email address or Student ID.'); return; }
     this.busy.set(true);
     try {
-      await this.auth.resetPassword(identifier);
-      this.success.set('Password reset email sent. Check your inbox.');
+      const result = await this.auth.resetPassword(identifier);
+      this.success.set(`Password reset email sent to ${result.sentTo}. Check your inbox and spam folder.`);
     } catch (e: any) { this.error.set(e?.message || 'Failed to send reset email.'); }
     finally { this.busy.set(false); }
   }

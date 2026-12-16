@@ -14,6 +14,11 @@ export function studentLoginEmail(studentId: string): string {
   return `${studentId.trim()}${STUDENT_LOGIN_DOMAIN}`;
 }
 
+/** Older student accounts sign in through this private synthetic address. */
+export function isSyntheticStudentLoginEmail(email: string): boolean {
+  return !!email && email.trim().toLowerCase().endsWith(STUDENT_LOGIN_DOMAIN);
+}
+
 /** True for any Student ID that can be used to sign in (8 or 10 digits). */
 export function isStudentId(value: string): boolean {
   return /^\d{8}$|^\d{10}$/.test(value.trim());

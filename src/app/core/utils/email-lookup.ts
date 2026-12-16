@@ -13,3 +13,12 @@ export async function emailLookupKey(email: string): Promise<string> {
     .map(b => b.toString(16).padStart(2, '0'))
     .join('');
 }
+
+/**
+ * Lookup document key for a Student ID. It lets sign-in and password reset
+ * resolve a Student ID to the account's real email address without exposing
+ * the numeric ID in a document path.
+ */
+export async function studentIdLookupKey(studentId: string): Promise<string> {
+  return emailLookupKey(`acadsync:student-id:${studentId.trim()}`);
+}
