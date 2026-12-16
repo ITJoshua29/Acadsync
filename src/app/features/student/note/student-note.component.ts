@@ -11,6 +11,24 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
+  <div class="bg-fx" aria-hidden="true">
+    <span class="glow g1"></span><span class="glow g2"></span>
+    <svg viewBox="0 0 24 24" style="left:4%;top:60%;width:70px;height:70px;animation-delay:-0s;animation-duration:6s"><path d="M22 9 12 4 2 9l10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/></svg>
+    <svg viewBox="0 0 24 24" style="left:30%;top:70%;width:60px;height:60px;animation-delay:-1.5s;animation-duration:7.5s"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/></svg>
+    <svg viewBox="0 0 24 24" style="left:46%;top:84%;width:54px;height:54px;animation-delay:-3s;animation-duration:9s"><path d="M17 3l4 4L8 20l-5 1 1-5z"/></svg>
+    <svg viewBox="0 0 24 24" style="left:56%;top:62%;width:64px;height:64px;animation-delay:-0.8s;animation-duration:6.8s"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <svg viewBox="0 0 24 24" style="left:68%;top:86%;width:56px;height:56px;animation-delay:-2.2s;animation-duration:8.2s"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+    <svg viewBox="0 0 24 24" style="left:92%;top:66%;width:52px;height:52px;animation-delay:-4s;animation-duration:10s"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/></svg>
+    <svg viewBox="0 0 24 24" style="left:80%;top:74%;width:66px;height:66px;animation-delay:-1.2s;animation-duration:7.2s"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 0 0-4-10z"/></svg>
+    <svg viewBox="0 0 24 24" style="left:22%;top:88%;width:60px;height:60px;animation-delay:-2.8s;animation-duration:8.8s"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>
+    <svg viewBox="0 0 24 24" style="left:96%;top:88%;width:50px;height:50px;animation-delay:-3.5s;animation-duration:9.5s"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/></svg>
+    <svg viewBox="0 0 24 24" style="left:40%;top:50%;width:46px;height:46px;animation-delay:-0.5s;animation-duration:6.5s"><path d="M22 9 12 4 2 9l10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/></svg>
+    <svg viewBox="0 0 24 24" style="left:64%;top:48%;width:44px;height:44px;animation-delay:-2s;animation-duration:8s"><path d="M17 3l4 4L8 20l-5 1 1-5z"/></svg>
+    <svg viewBox="0 0 24 24" style="left:2%;top:76%;width:50px;height:50px;animation-delay:-1.8s;animation-duration:7.8s"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <svg viewBox="0 0 24 24" style="left:90%;top:40%;width:48px;height:48px;animation-delay:-3.2s;animation-duration:9.2s"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+    <svg viewBox="0 0 24 24" style="left:12%;top:46%;width:54px;height:54px;animation-delay:-0.3s;animation-duration:6.3s"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 0 0-4-10z"/></svg>
+  </div>
+
   <div class="crumb">
     <a class="back" routerLink="/student/dashboard">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
@@ -34,7 +52,7 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
 
   <ng-container *ngIf="!loading() && note() as n">
     <div class="note-layout">
-      <article class="card doc">
+      <article class="card doc" [ngClass]="'c-' + noteColor(n)">
         <header class="doc-head">
           <div class="doc-tags">
             <span class="tag-subject">{{subjectCode(n.subjectId)}}</span>
@@ -70,7 +88,7 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
         <section class="card panel" *ngIf="related().length">
           <h3>More in {{subjectCode(n.subjectId)}}</h3>
           <div class="related">
-            <a class="related-item" *ngFor="let r of related()" [routerLink]="['/student/notes', r.id]">
+            <a class="related-item" *ngFor="let r of related()" [ngClass]="'c-' + noteColor(r)" [routerLink]="['/student/notes', r.id]">
               <span class="r-module">{{r.moduleTag}}</span>
               <strong>{{r.title}}</strong>
               <small>{{date(r.updatedAt || r.createdAt)}}</small>
@@ -106,7 +124,7 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
           </div>
           <div class="field">
             <label>Title</label>
-            <input [(ngModel)]="form.title" name="editTitle" placeholder="Note title" />
+            <input class="title-input" [(ngModel)]="form.title" name="editTitle" placeholder="Note title" />
           </div>
           <div class="field">
             <label>Content</label>
@@ -156,6 +174,22 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
   `,
   styles: [`
     :host { display:block; }
+
+    /* ===== My Notes theme: blue background, floating icons, colored note cards ===== */
+    .bg-fx { position:fixed; top:0; right:0; bottom:0; left:var(--sidebar-width,280px); z-index:-1; overflow:hidden; pointer-events:none; background:linear-gradient(160deg,#2171B5 0%,#08519C 100%); }
+    .bg-fx .glow { position:absolute; border-radius:50%; background:radial-gradient(circle,rgba(255,255,255,.2),transparent 70%); }
+    .bg-fx .g1 { width:520px; height:520px; left:-120px; top:240px; }
+    .bg-fx .g2 { width:460px; height:460px; right:-100px; top:520px; }
+    .bg-fx svg { position:absolute; fill:none; stroke:#fff; stroke-width:1.3; stroke-linecap:round; stroke-linejoin:round; opacity:.3; animation:float-icon 7s ease-in-out infinite; }
+    @keyframes float-icon { 0%,100% { transform:translateY(0) rotate(-6deg); } 50% { transform:translateY(-28px) rotate(9deg); } }
+    @media (prefers-reduced-motion:reduce){ .bg-fx svg { animation:none; } }
+    .doc.c-blue, .related-item.c-blue { background:#9CCBF5; }
+    .doc.c-orange, .related-item.c-orange { background:#FFC96B; }
+    .doc.c-coral, .related-item.c-coral { background:#FF9B7B; }
+    .doc.c-purple, .related-item.c-purple { background:#B79CF5; }
+    .doc.c-lime, .doc.c-green, .related-item.c-lime, .related-item.c-green { background:#E3EC8A; }
+    .field .title-input { text-transform:uppercase; font-weight:800; }
+    .field .title-input::placeholder { text-transform:none; font-weight:400; }
     .crumb { display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; margin-bottom:1rem; }
     .back { display:inline-flex; align-items:center; gap:.42rem; padding:.44rem .72rem; border:1px solid #e3ebf6; border-radius:9px; background:#fff; font-size:.8rem; font-weight:600; color:#4b6485; text-decoration:none; box-shadow:0 1px 2px rgba(15,35,70,.04); transition:border-color .15s ease, color .15s ease, box-shadow .15s ease; }
     .back:hover { color:#1d4ed8; border-color:#c6dcf7; box-shadow:0 6px 14px rgba(15,35,70,.07); }
@@ -172,20 +206,20 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
     .note-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,300px); gap:1rem; align-items:start; }
 
     .doc { position:relative; overflow:hidden; padding:0; }
-    .doc::before { content:""; position:absolute; left:0; right:0; top:0; height:3px; background:linear-gradient(90deg,#93c5fd,#2563eb 55%,#1d4ed8); }
+    .doc::before { content:none; }
     .doc:hover { transform:none; box-shadow:var(--shadow); }
-    .doc-head { padding:1.8rem 2.1rem 1.25rem; background:linear-gradient(180deg,#f7faff,#ffffff); border-bottom:1px solid #eef3f9; }
+    .doc-head { padding:1.8rem 2.1rem 1.25rem; background:transparent; border-bottom:1px solid rgba(0,0,0,.12); }
     .doc-tags { display:flex; gap:.4rem; flex-wrap:wrap; margin-bottom:.9rem; }
-    .tag-subject { font-size:.65rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#fff; background:linear-gradient(135deg,#2563eb,#1d4ed8); padding:.22rem .5rem; border-radius:5px; box-shadow:0 4px 10px rgba(37,99,235,.22); }
-    .tag-module { font-size:.65rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:#5b708c; background:#eef3fa; padding:.22rem .5rem; border-radius:5px; }
-    .doc h1 { margin:0; font-size:1.95rem; line-height:1.2; letter-spacing:-.03em; color:#10233d; }
-    .doc-sub { margin:.35rem 0 0; font-size:.9rem; color:#64748b; }
-    .doc-meta { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.8rem; font-size:.75rem; color:#8a98ac; }
+    .tag-subject { font-size:.65rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#1b1b1f; background:rgba(255,255,255,.6); padding:.22rem .5rem; border-radius:6px; }
+    .tag-module { font-size:.65rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:#1b1b1f; background:rgba(0,0,0,.09); padding:.22rem .5rem; border-radius:6px; }
+    .doc h1 { margin:0; font-size:1.95rem; line-height:1.2; letter-spacing:-.01em; font-weight:800; text-transform:uppercase; color:#1b1b1f; }
+    .doc-sub { margin:.35rem 0 0; font-size:.9rem; font-weight:600; color:#2a2a30; }
+    .doc-meta { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.8rem; font-size:.75rem; font-weight:600; color:#2a2a30; }
     .doc-body { padding:1.45rem 2.1rem 2.3rem; }
-    .doc-body p { margin:0 0 1rem; font-size:.95rem; line-height:1.78; color:#334155; white-space:pre-wrap; }
+    .doc-body p { margin:0 0 1rem; font-size:.95rem; line-height:1.78; color:#1b1b1f; white-space:pre-wrap; }
     .doc-body p:first-child { margin-top:0; }
     .doc-body p:last-child { margin-bottom:0; }
-    .doc-empty { color:#94a3b8; font-style:italic; }
+    .doc-empty { color:#2a2a30; font-style:italic; }
 
     .side { display:flex; flex-direction:column; gap:1rem; }
     .side .panel { padding:1.15rem 1.2rem; border-radius:14px; }
@@ -194,15 +228,15 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
     .details { margin:0; display:flex; flex-direction:column; }
     .details div { display:flex; align-items:baseline; justify-content:space-between; gap:1rem; padding:.52rem 0; border-bottom:1px dashed #eef3f9; }
     .details div:last-child { border-bottom:0; padding-bottom:0; }
-    .details dt { flex:0 0 auto; font-size:.64rem; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#93a1b5; }
+    .details dt { flex:0 0 auto; font-size:.64rem; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#5b708c; }
     .details dd { margin:0; min-width:0; font-size:.82rem; text-align:right; color:#334155; overflow-wrap:anywhere; }
 
     .related { display:flex; flex-direction:column; gap:.55rem; }
-    .related-item { position:relative; display:flex; flex-direction:column; gap:.12rem; padding:.62rem .72rem; border:1px solid #e8eff8; border-radius:10px; background:#fbfdff; text-decoration:none; transition:border-color .15s ease, background .15s ease, transform .15s ease, box-shadow .15s ease; }
-    .related-item:hover { border-color:#c6dcf7; background:#f6faff; transform:translateY(-1px); box-shadow:0 8px 16px rgba(15,35,70,.06); }
-    .r-module { font-size:.61rem; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:#3563a8; }
-    .related-item strong { font-size:.83rem; line-height:1.35; color:#152b47; }
-    .related-item small { font-size:.69rem; color:#a3b0c1; }
+    .related-item { position:relative; display:flex; flex-direction:column; gap:.12rem; padding:.7rem .8rem; border:0; border-radius:14px; background:#9CCBF5; text-decoration:none; box-shadow:0 4px 10px rgba(8,48,107,.14); transition:transform .15s ease, box-shadow .15s ease; }
+    .related-item:hover { transform:translateY(-2px); box-shadow:0 10px 18px rgba(8,48,107,.24); }
+    .r-module { font-size:.61rem; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:#1b1b1f; opacity:.75; }
+    .related-item strong { font-size:.83rem; line-height:1.35; font-weight:800; text-transform:uppercase; color:#1b1b1f; }
+    .related-item small { font-size:.69rem; font-weight:600; color:#2a2a30; }
 
     .edit-backdrop { z-index:121; }
     .edit-modal { width:min(600px,100%); max-height:calc(100dvh - 3rem); display:flex; flex-direction:column; overflow:hidden; border-radius:12px; border:1px solid #dbe3ee; background:#fff; box-shadow:0 24px 56px -16px rgba(15,23,42,.32); animation:pop-in .16s ease-out; }
@@ -372,11 +406,16 @@ export class StudentNoteComponent implements OnInit {
     this.deleting.set(true);
     try {
       await this.data.deleteNote(n.id);
-      this.router.navigate(['/student/dashboard']);
+      this.router.navigate(['/student/notes']);
     } catch (e: any) {
       this.error.set(e?.message || 'Failed to delete the note.');
       this.deleting.set(false);
     }
+  }
+
+  noteColor(n: Note): string {
+    const c = (n as any).color as string | undefined;
+    return c && ['blue', 'orange', 'coral', 'purple', 'lime', 'green'].includes(c) ? c : 'blue';
   }
 
   subjectCode(id: string) {

@@ -1,9 +1,9 @@
-import { Component, HostListener, OnInit, computed, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataService } from '../../../core/services/data.service';
-import { StudentProfile, Task, Note, Subject } from '../../../core/models';
+import { StudentProfile, Task, Note, Subject, calculateTaskStats, isTaskOverdue } from '../../../core/models';
 
 @Component({
   selector: 'app-admin-student-profile',
@@ -302,8 +302,9 @@ import { StudentProfile, Task, Note, Subject } from '../../../core/models';
     }
   `]
 })
-export class AdminStudentProfileComponent implements OnInit {
+export class AdminStudentProfileComponent implements OnInit, OnDestroy {
   uid = '';
+  private taskUnsub?: () => void;
   student = signal<StudentProfile | null>(null);
   tasks = signal<Task[]>([]);
   notes = signal<Note[]>([]);
@@ -330,35 +331,41 @@ export class AdminStudentProfileComponent implements OnInit {
       const students = await this.data.getStudents();
       const s = students.find(x => x.uid === this.uid) || null;
       this.student.set(s);
-      const [tasks, notes, matched, all] = await Promise.all([
-        this.data.getTasks(this.uid),
+      const [notes, matched, all] = await Promise.all([
         this.data.getNotes(this.uid),
         s ? this.data.getSubjectsFor(s.course, s.yearLevel) : Promise.resolve([]),
         this.data.getSubjects(),
       ]);
-      this.tasks.set(tasks);
       this.notes.set(notes);
       this.subjects.set(matched);
       this.allSubjects.set(all);
+      this.watchTasks();
     } finally {
       this.loading.set(false);
     }
   }
 
+  private watchTasks() {
+    if (!this.uid) return;
+    this.taskUnsub?.();
+    this.taskUnsub = this.data.watchTasks(this.uid, tasks => this.tasks.set(tasks), () => { /* keep the last loaded tasks */ });
+  }
+  ngOnDestroy() { this.taskUnsub?.(); }
   subjectName(id: string) { return this.allSubjects().find(s => s.id === id)?.name || 'Subject'; }
   subjectCode(id: string) { return this.allSubjects().find(s => s.id === id)?.code || '—'; }
 
-  subjectProgress = computed(() => this.subjects().map(s => {
-    const ts = this.tasks().filter(t => t.subjectId === s.id);
-    const done = ts.filter(t => t.completed).length;
-    const total = ts.length;
-    const pct = total ? Math.round((done / total) * 100) : 0;
-    return { id: s.id, code: s.code, done, total, pct };
-  }));
-  overallPct = computed(() => {
-    const ts = this.tasks(); if (!ts.length) return 0;
-    return Math.round((ts.filter(t => t.completed).length / ts.length) * 100);
+  subjectProgress = computed(() => {
+    const base = this.subjects();
+    const baseIds = new Set(base.map(s => s.id));
+    const extras = [...new Set(this.tasks().map(t => t.subjectId))]
+      .filter(id => id && !baseIds.has(id))
+      .map(id => this.allSubjects().find(s => s.id === id) || ({ id, code: 'Other', name: 'Other subject' } as Subject));
+    return [...base, ...extras].map(s => {
+      const stats = calculateTaskStats(this.tasks().filter(t => t.subjectId === s.id));
+      return { id: s.id, code: s.code, done: stats.done, total: stats.total, pct: stats.pct };
+    });
   });
+  overallPct = computed(() => calculateTaskStats(this.tasks()).pct);
   progressColor(pct: number): string {
     if (pct >= 100) return '#2563eb';
     if (pct >= 75) return '#3b82f6';
@@ -366,7 +373,7 @@ export class AdminStudentProfileComponent implements OnInit {
     if (pct >= 25) return '#ea580c';
     return '#dc2626';
   }
-  isOverdue(t: Task) { return !t.completed && new Date(t.dueDate + 'T23:59:59') < new Date(); }
+  isOverdue(t: Task) { return isTaskOverdue(t); }
   private daysUntil(iso: string) {
     const today = new Date(); today.setHours(0,0,0,0);
     const due = new Date(iso + 'T00:00:00');

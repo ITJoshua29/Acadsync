@@ -3,6 +3,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/logger';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { ForagerError, lookupCompanyByDomain } from './forager';
 
 initializeApp();
 
@@ -83,5 +84,68 @@ export const adminSetStudentPassword = onCall(
     });
 
     return { ok: true, uid: targetUid };
+  }
+);
+
+type ForagerCompanyLookupData = {
+  domain?: unknown;
+};
+
+function foragerErrorToHttpsError(error: ForagerError): HttpsError {
+  switch (error.code) {
+    case 'invalid-input':
+      return new HttpsError('invalid-argument', error.message);
+    case 'not-configured':
+      return new HttpsError('failed-precondition', 'Forager is not configured on the server.');
+    case 'auth':
+      return new HttpsError('failed-precondition', 'Forager authentication failed. Check the server API key.');
+    case 'account':
+      return new HttpsError('permission-denied', 'The Forager account cannot access this resource. Check FORAGER_ACCOUNT_ID.');
+    case 'credits':
+      return new HttpsError('resource-exhausted', 'Forager credits are exhausted.');
+    case 'rate-limited':
+      return new HttpsError('resource-exhausted', 'Forager rate limit reached. Try again later.');
+    case 'timeout':
+      return new HttpsError('deadline-exceeded', 'Forager did not respond in time.');
+    case 'bad-request':
+      return new HttpsError('invalid-argument', 'Forager rejected the request.');
+    case 'network':
+    case 'server':
+      return new HttpsError('unavailable', 'Forager is unavailable. Try again later.');
+    default:
+      return new HttpsError('internal', 'Unable to complete the Forager lookup.');
+  }
+}
+
+/**
+ * Signed-in callable that looks up one public company record from Forager by
+ * domain. The Forager key and account ID stay in server-side configuration
+ * (see ./forager.ts). One organization search costs 1 Forager credit; a
+ * search with no results is free. Returns { company: null } when no company
+ * matches the domain.
+ */
+export const foragerCompanyLookup = onCall(
+  { region: 'us-central1', enforceAppCheck: false },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError('unauthenticated', 'You must be signed in.');
+    }
+
+    const { domain } = (request.data ?? {}) as ForagerCompanyLookupData;
+    if (typeof domain !== 'string' || !domain.trim()) {
+      throw new HttpsError('invalid-argument', 'A company domain is required.');
+    }
+
+    try {
+      const company = await lookupCompanyByDomain(domain);
+      return { company };
+    } catch (error: unknown) {
+      if (error instanceof ForagerError) {
+        logger.warn('Forager company lookup failed.', { code: error.code, status: error.status });
+        throw foragerErrorToHttpsError(error);
+      }
+      logger.error('Unexpected Forager lookup error.');
+      throw new HttpsError('internal', 'Unable to complete the Forager lookup.');
+    }
   }
 );

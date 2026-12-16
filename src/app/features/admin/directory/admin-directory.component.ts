@@ -197,7 +197,7 @@ type SuccessDialog = { title: string; message: string };
   </div>
   `,
   styles: [`
-    :host { display:flex; flex-direction:column; height:100%; min-height:0; }
+    :host { display:flex; flex-direction:column; height:100%; min-height:0; box-sizing:border-box; padding:22px; border-radius:24px; background:radial-gradient(70% 45% at 55% 100%, rgba(29,70,168,.9) 0%, transparent 70%), radial-gradient(45% 55% at 100% 85%, rgba(49,35,122,.9) 0%, transparent 70%), linear-gradient(180deg,#121c42 0%,#152459 55%,#16295f 100%); }
 
     /* ---------- Search & filters ---------- */
     .filters {

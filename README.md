@@ -57,3 +57,31 @@ Angular CLI does not come with an end-to-end testing framework by default. You c
 ## Additional Resources
 
 For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+
+## Forager company lookup (server-side)
+
+The Cloud Function `foragerCompanyLookup` in `functions/src/index.ts` uses the Forager API to look up one public company record by domain. The client never sees the Forager key: the request is sent from the server to `https://api-v2.forager.ai` with the key in the `X-API-KEY` header.
+
+### Server-side configuration
+
+Set both values in `functions/.env` (copy `functions/.env.example`). Never put them in `src/environments/` or any client file.
+
+- `FORAGER_ACCOUNT_ID`: the numeric account ID from the Forager profile page (https://app.forager.ai/profile). It is part of the request path.
+- `FORAGER_API_KEY`: the API key from https://app.forager.ai/keys. It is sent only in the `X-API-KEY` header.
+
+The Firebase CLI uploads `functions/.env` with the functions on deploy. For production, you can also bind `FORAGER_API_KEY` as a Secret Manager secret and pass it in the function options.
+
+### Endpoint and cost
+
+- Endpoint: `POST /api/{account_id}/datastorage/organization_search/` with body `{ "domains": ["example.com"], "page": 0 }`.
+- Cost: one organization search request costs 1 Forager credit. A search that finds no results is free. Check the credit balance before a live call.
+- Errors handled: missing configuration, invalid domain, timeout, no matching company (returns `null`), 400 bad request, 401 bad API key, 402 exhausted credits, 403 wrong account ID, 429 rate limit, and 5xx/network failures.
+
+### Local test
+
+```bash
+cd functions
+npm test
+```
+
+The test runs against a mocked Forager response and makes no live request.

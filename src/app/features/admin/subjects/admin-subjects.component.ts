@@ -324,6 +324,7 @@ type SemesterDraft = { semester: Semester; rows: SubjectDraftRow[] };
   </div>
   `,
   styles: [`
+    :host { display:block; min-height:100%; box-sizing:border-box; padding:22px; border-radius:24px; background:radial-gradient(70% 45% at 55% 100%, rgba(29,70,168,.9) 0%, transparent 70%), radial-gradient(45% 55% at 100% 85%, rgba(49,35,122,.9) 0%, transparent 70%), linear-gradient(180deg,#121c42 0%,#152459 55%,#16295f 100%); }
     .head { margin-bottom:1.5rem; } .eyebrow { color:var(--primary); font-weight:700; text-transform:uppercase; letter-spacing:.08em; font-size:.75rem; margin:0 0 .4rem; } h1{margin:0;font-size:2rem;letter-spacing:-.03em;} .head p{margin:.4rem 0 0;}
     .head-row { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; margin-bottom:1.5rem; flex-wrap:wrap; }
     .head-row h1 { margin:0; font-size:2rem; letter-spacing:-.03em; } .head-row p { margin:.4rem 0 0; }

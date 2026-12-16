@@ -1,4 +1,4 @@
-import { Component, HostListener, OnInit, computed, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/services/auth.service';
@@ -227,7 +227,7 @@ import { COURSES, Course, StudentProfile, Subject, Task } from '../../../core/mo
   </div>
   `,
   styles: [`
-    :host { display:flex; flex-direction:column; height:100%; min-height:0; container-type:inline-size; }
+    :host { display:flex; flex-direction:column; height:100%; min-height:0; container-type:inline-size; box-sizing:border-box; padding:22px; border-radius:24px; background:radial-gradient(70% 45% at 55% 100%, rgba(29,70,168,.9) 0%, transparent 70%), radial-gradient(45% 55% at 100% 85%, rgba(49,35,122,.9) 0%, transparent 70%), linear-gradient(180deg,#121c42 0%,#152459 55%,#16295f 100%); }
     .layout { flex:1 1 auto; min-height:0; display:grid; grid-template-columns:340px minmax(0,1fr); gap:1rem; align-items:stretch; }
     .form-card { padding:1.25rem; min-height:0; overflow-y:auto; }
     .list-card { padding:1.1rem 1.25rem 1.25rem; min-height:0; display:flex; flex-direction:column; }
@@ -414,7 +414,8 @@ import { COURSES, Course, StudentProfile, Subject, Task } from '../../../core/mo
     @media (max-width: 560px) { .course{flex-wrap:wrap;} .course .btn{margin-left:auto;} .target{flex-direction:column;align-items:flex-start;gap:.5rem;} .modal-actions{flex-direction:column-reverse;} .modal-actions .btn{width:100%;} }
   `]
 })
-export class AdminCoursesComponent implements OnInit {
+export class AdminCoursesComponent implements OnInit, OnDestroy {
+  private taskUnsub?: () => void;
   courses = signal<Course[]>([]);
   subjects = signal<Subject[]>([]);
   students = signal<StudentProfile[]>([]);
@@ -454,16 +455,22 @@ export class AdminCoursesComponent implements OnInit {
 
   constructor(private data: DataService, private auth: AuthService, private notice: NoticeService) {}
 
-  async ngOnInit() { await this.load(); }
+  async ngOnInit() {
+    this.taskUnsub = this.data.watchAllTasks(
+      list => this.tasks.set(list),
+      () => { /* subject task list stays empty if the listener fails */ },
+    );
+    await this.load();
+  }
+  ngOnDestroy() { this.taskUnsub?.(); }
 
   async load() {
     this.loading.set(true);
     try {
-      const [courses, subjects, students, tasks] = await Promise.all([
+      const [courses, subjects, students] = await Promise.all([
         this.data.getCourses().catch(() => [] as Course[]),
         this.data.getSubjects().catch(() => [] as Subject[]),
         this.data.getStudents().catch(() => [] as StudentProfile[]),
-        this.data.getAllTasks().catch(() => [] as Task[]),
       ]);
       let list = courses;
       if (list.length === 0) {
@@ -480,7 +487,6 @@ export class AdminCoursesComponent implements OnInit {
       this.courses.set(list);
       this.subjects.set(subjects);
       this.students.set(students);
-      this.tasks.set(tasks);
     } finally {
       this.loading.set(false);
     }

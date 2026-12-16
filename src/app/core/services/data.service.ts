@@ -4,7 +4,7 @@ import {
 } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { db, storage } from '../firebase';
-import { Announcement, AnnouncementComment, CalendarHighlight, Course, Enrollment, InboxItem, Note, NotificationRecord, Semester, StudentProfile, StudyPost, Subject, Task } from '../models';
+import { Announcement, AnnouncementComment, CalendarHighlight, Course, Enrollment, InboxItem, Note, NotificationRecord, Semester, StudentProfile, StudyPost, Subject, Task, normalizeTask, sortTasksByDueDate } from '../models';
 import { environment } from '../../../environments/environment';
 import { emailLookupKey } from '../utils/email-lookup';
 
@@ -200,13 +200,39 @@ export class DataService {
   }
 
   // Tasks
+  private mapTask(d: { id: string; data: () => any }): Task {
+    return normalizeTask({ ...(d.data() as Partial<Task>), id: d.id });
+  }
   async getTasks(studentId: string): Promise<Task[]> {
     const snap = await getDocs(query(collection(db, 'tasks'), where('studentId', '==', studentId)));
-    return snap.docs.map(d => ({ id: d.id, ...d.data() } as Task)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    return sortTasksByDueDate(snap.docs.map(d => this.mapTask(d)));
+  }
+  /** Live task list for one student. Respects the owner-scoped rules. */
+  watchTasks(
+    studentId: string,
+    onChange: (tasks: Task[]) => void,
+    onError?: (error: Error) => void,
+  ): () => void {
+    return onSnapshot(
+      query(collection(db, 'tasks'), where('studentId', '==', studentId)),
+      snap => onChange(sortTasksByDueDate(snap.docs.map(d => this.mapTask(d)))),
+      error => onError?.(error),
+    );
+  }
+  /** Live task list across all students. Only admins can read every task. */
+  watchAllTasks(
+    onChange: (tasks: Task[]) => void,
+    onError?: (error: Error) => void,
+  ): () => void {
+    return onSnapshot(
+      collection(db, 'tasks'),
+      snap => onChange(snap.docs.map(d => this.mapTask(d))),
+      error => onError?.(error),
+    );
   }
   async getAllTasks(): Promise<Task[]> {
     const snap = await getDocs(collection(db, 'tasks'));
-    return snap.docs.map(d => ({ id: d.id, ...d.data() } as Task));
+    return snap.docs.map(d => this.mapTask(d));
   }
 
   async createTask(data: Omit<Task, 'id'>) { return addDoc(collection(db, 'tasks'), data); }

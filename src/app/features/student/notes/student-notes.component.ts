@@ -11,6 +11,24 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
+  <div class="bg-fx" aria-hidden="true">
+    <span class="glow g1"></span><span class="glow g2"></span>
+    <svg viewBox="0 0 24 24" style="left:4%;top:60%;width:70px;height:70px;animation-delay:-0s;animation-duration:6s"><path d="M22 9 12 4 2 9l10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/></svg>
+    <svg viewBox="0 0 24 24" style="left:30%;top:70%;width:60px;height:60px;animation-delay:-1.5s;animation-duration:7.5s"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/></svg>
+    <svg viewBox="0 0 24 24" style="left:46%;top:84%;width:54px;height:54px;animation-delay:-3s;animation-duration:9s"><path d="M17 3l4 4L8 20l-5 1 1-5z"/></svg>
+    <svg viewBox="0 0 24 24" style="left:56%;top:62%;width:64px;height:64px;animation-delay:-0.8s;animation-duration:6.8s"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <svg viewBox="0 0 24 24" style="left:68%;top:86%;width:56px;height:56px;animation-delay:-2.2s;animation-duration:8.2s"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+    <svg viewBox="0 0 24 24" style="left:92%;top:66%;width:52px;height:52px;animation-delay:-4s;animation-duration:10s"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/></svg>
+    <svg viewBox="0 0 24 24" style="left:80%;top:74%;width:66px;height:66px;animation-delay:-1.2s;animation-duration:7.2s"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 0 0-4-10z"/></svg>
+    <svg viewBox="0 0 24 24" style="left:22%;top:88%;width:60px;height:60px;animation-delay:-2.8s;animation-duration:8.8s"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>
+    <svg viewBox="0 0 24 24" style="left:96%;top:88%;width:50px;height:50px;animation-delay:-3.5s;animation-duration:9.5s"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/></svg>
+    <svg viewBox="0 0 24 24" style="left:40%;top:50%;width:46px;height:46px;animation-delay:-0.5s;animation-duration:6.5s"><path d="M22 9 12 4 2 9l10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/></svg>
+    <svg viewBox="0 0 24 24" style="left:64%;top:48%;width:44px;height:44px;animation-delay:-2s;animation-duration:8s"><path d="M17 3l4 4L8 20l-5 1 1-5z"/></svg>
+    <svg viewBox="0 0 24 24" style="left:2%;top:76%;width:50px;height:50px;animation-delay:-1.8s;animation-duration:7.8s"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <svg viewBox="0 0 24 24" style="left:90%;top:40%;width:48px;height:48px;animation-delay:-3.2s;animation-duration:9.2s"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+    <svg viewBox="0 0 24 24" style="left:12%;top:46%;width:54px;height:54px;animation-delay:-0.3s;animation-duration:6.3s"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 0 0-4-10z"/></svg>
+  </div>
+
   <section class="notes-hero">
     <div class="hero-copy">
       <p class="hero-eyebrow">Study library</p>
@@ -42,7 +60,6 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
           <h3 id="newNoteTitle">Capture a thought</h3>
           <p>Pick a subject, tag the module, then write.</p>
         </div>
-        <button class="modal-x" type="button" (click)="toggleForm()" aria-label="Close">×</button>
       </header>
       <form class="form" (ngSubmit)="create()">
         <div class="composer-body">
@@ -64,7 +81,19 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
           </div>
           <div class="field">
             <label>Title</label>
-            <input [(ngModel)]="form.title" name="noteTitle" placeholder="Note title" />
+            <input class="title-input" [(ngModel)]="form.title" name="noteTitle" placeholder="Note title" />
+          </div>
+          <div class="field">
+            <label id="noteColorLabel">Card color</label>
+            <div class="color-picker" role="radiogroup" aria-labelledby="noteColorLabel">
+              <button type="button" class="color-option" role="radio" *ngFor="let c of colors"
+                [class.selected]="form.color === c.key"
+                [attr.aria-checked]="form.color === c.key"
+                (click)="form.color = c.key">
+                <span class="color-dot" [style.background]="c.dot"></span>
+                <span class="color-name">{{c.label}}</span>
+              </button>
+            </div>
           </div>
           <div class="field">
             <label>Content</label>
@@ -153,7 +182,7 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
   </div>
 
   <div class="notes-grid" *ngIf="filteredNotes.length">
-    <a class="note-card" *ngFor="let n of filteredNotes" [routerLink]="['/student/notes', n.id]">
+    <a class="note-card" *ngFor="let n of filteredNotes" [ngClass]="'c-' + noteColor(n)" [routerLink]="['/student/notes', n.id]">
       <div class="note-top">
         <span class="note-subject">{{subjectCode(n.subjectId)}}</span>
         <span class="note-module">{{n.moduleTag}}</span>
@@ -165,7 +194,7 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3.5 10h17"/></svg>
           {{date(n.updatedAt || n.createdAt)}}
         </span>
-        <span class="note-open">Open
+        <span class="note-open" aria-hidden="true">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
         </span>
       </div>
@@ -190,7 +219,16 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
   styles: [`
     :host { display:block; }
 
-    .notes-hero { position:relative; overflow:hidden; display:flex; align-items:center; gap:1.25rem; flex-wrap:wrap; padding:1.3rem 1.45rem; margin-bottom:1rem; border-radius:18px; color:#fff; background:linear-gradient(135deg,#1e40af 0%,#2563eb 58%,#1d4ed8 100%); box-shadow:0 16px 32px rgba(30,64,175,.22); }
+    /* ===== My Notes color theme: blue background + floating icons (decoration only) ===== */
+    .bg-fx { position:fixed; top:0; right:0; bottom:0; left:var(--sidebar-width,280px); z-index:-1; overflow:hidden; pointer-events:none; background:linear-gradient(160deg,#2171B5 0%,#08519C 100%); }
+    .bg-fx .glow { position:absolute; border-radius:50%; background:radial-gradient(circle,rgba(255,255,255,.2),transparent 70%); }
+    .bg-fx .g1 { width:520px; height:520px; left:-120px; top:240px; }
+    .bg-fx .g2 { width:460px; height:460px; right:-100px; top:520px; }
+    .bg-fx svg { position:absolute; fill:none; stroke:#fff; stroke-width:1.3; stroke-linecap:round; stroke-linejoin:round; opacity:.3; animation:float-icon 7s ease-in-out infinite; }
+    @keyframes float-icon { 0%,100% { transform:translateY(0) rotate(-6deg); } 50% { transform:translateY(-28px) rotate(9deg); } }
+    @media (prefers-reduced-motion:reduce){ .bg-fx svg { animation:none; } }
+
+    .notes-hero { position:relative; overflow:hidden; display:flex; align-items:center; gap:1.25rem; flex-wrap:wrap; padding:1.3rem 1.45rem; margin-bottom:1rem; border-radius:18px; color:#fff; background:linear-gradient(100deg,#08306B 0%,#08519C 100%); border:1px solid rgba(255,255,255,.3); box-shadow:0 16px 32px rgba(8,48,107,.35); }
     .notes-hero::before { content:""; position:absolute; width:210px; height:210px; right:-78px; top:-100px; border-radius:50%; background:radial-gradient(circle,rgba(255,255,255,.24),transparent 68%); }
     .notes-hero::after { content:""; position:absolute; width:160px; height:160px; left:-70px; bottom:-88px; border-radius:50%; background:radial-gradient(circle,rgba(251,191,36,.26),transparent 70%); }
     .hero-copy { position:relative; min-width:0; }
@@ -208,23 +246,20 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
 
     .composer-backdrop { position:fixed; inset:0; z-index:200; display:flex; align-items:center; justify-content:center; padding:7.5rem 2.5rem 2rem; overflow-y:auto; background:rgba(9,20,40,.52); backdrop-filter:blur(3px); animation:fade-in .18s ease; }
     .composer-modal { width:min(660px,100%); max-height:calc(100dvh - 10rem); display:flex; flex-direction:column; overflow:hidden; border-radius:18px; background:#fff; box-shadow:0 30px 80px rgba(8,20,40,.42); animation:pop-in .24s cubic-bezier(.2,.9,.3,1); }
-    .composer-head { position:relative; display:flex; gap:1.05rem; align-items:flex-start; padding:1.5rem 2rem 1.25rem; overflow:hidden; color:#fff; background:linear-gradient(135deg,#1e40af 0%,#2563eb 58%,#1d4ed8 100%); }
+    .composer-head { position:relative; display:flex; gap:1.05rem; align-items:flex-start; padding:1.5rem 2rem 1.25rem; overflow:hidden; color:#fff; background:linear-gradient(135deg,#08306B 0%,#08519C 58%,#2171B5 100%); }
     .composer-head::after { content:""; position:absolute; width:180px; height:180px; right:-64px; top:-86px; border-radius:50%; background:radial-gradient(circle,rgba(255,255,255,.22),transparent 68%); }
     .composer-icon { position:relative; flex:0 0 auto; width:42px; height:42px; display:grid; place-items:center; border:1px solid rgba(255,255,255,.26); border-radius:12px; background:rgba(255,255,255,.16); }
     .composer-icon svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
     .composer-eyebrow { position:relative; margin:0 0 .2rem; font-size:.6rem; font-weight:800; letter-spacing:.13em; text-transform:uppercase; color:rgba(255,255,255,.66); }
     .composer-head h3 { position:relative; margin:0; font-size:1.16rem; letter-spacing:-.02em; }
     .composer-head p { position:relative; margin:.28rem 0 0; font-size:.79rem; color:rgba(255,255,255,.75); }
-    .modal-x { position:relative; flex:0 0 auto; margin-left:auto; width:30px; height:30px; display:grid; place-items:center; border:1px solid rgba(255,255,255,.28); border-radius:8px; background:rgba(255,255,255,.1); color:#fff; font-size:1.15rem; line-height:1; cursor:pointer; transition:background .15s ease, border-color .15s ease; }
-    .modal-x:hover { background:rgba(255,255,255,.22); border-color:rgba(255,255,255,.5); }
-    .modal-x:focus-visible { outline:2px solid #bfdbfe; outline-offset:2px; }
     .form { display:flex; flex-direction:column; min-height:0; }
     .composer-body { display:flex; flex-direction:column; gap:1rem; padding:1.5rem 2rem 1.3rem; overflow-y:auto; }
     .field-grid { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
     .composer-foot { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1.05rem 2rem; border-top:1px solid #eef3f9; background:#fbfdff; }
     .foot-hint { font-size:.72rem; color:#9aa8bb; }
     .enroll-hint { display:block; margin-top:.35rem; font-size:.72rem; line-height:1.45; color:#8a98ac; }
-    .enroll-hint a { color:#2563eb; font-weight:600; text-decoration:none; }
+    .enroll-hint a { color:#2171B5; font-weight:600; text-decoration:none; }
     .enroll-hint a:hover { text-decoration:underline; }
     .foot-actions { display:flex; gap:.6rem; }
     .foot-actions .btn { min-width:110px; justify-content:center; }
@@ -241,20 +276,20 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
     .search-box { position:relative; flex:1; min-width:220px; max-width:460px; }
     .search-box svg { position:absolute; left:.8rem; top:50%; transform:translateY(-50%); width:16px; height:16px; fill:none; stroke:#94a3b8; stroke-width:1.8; stroke-linecap:round; }
     .search-box .search { width:100%; padding:.62rem .9rem .62rem 2.3rem; border:1px solid #d7e2f0; border-radius:10px; background:#fff; font:inherit; font-size:.86rem; }
-    .search-box .search:focus { outline:0; border-color:#93c5fd; box-shadow:0 0 0 3px rgba(37,99,235,.12); }
-    .count { margin-left:auto; font-size:.74rem; font-weight:700; color:#94a3b8; white-space:nowrap; }
+    .search-box .search:focus { outline:0; border-color:#2171B5; box-shadow:0 0 0 3px rgba(33,113,181,.25); }
+    .count { margin-left:auto; font-size:.74rem; font-weight:700; color:rgba(255,255,255,.9); white-space:nowrap; }
 
     .subject-picker { position:relative; width:100%; max-width:440px; margin-bottom:.85rem; }
     .subject-picker-toggle { width:100%; display:flex; align-items:center; gap:.65rem; padding:.5rem .7rem; border:1px solid #d9e5f4; border-radius:12px; background:linear-gradient(180deg,#ffffff,#f8fbff); cursor:pointer; text-align:left; box-shadow:0 1px 2px rgba(15,35,70,.04); transition:border-color .18s ease, box-shadow .18s ease, background .18s ease; }
     .subject-picker-toggle:hover { border-color:#bfd7f5; box-shadow:0 6px 16px rgba(15,35,70,.08); }
     .subject-picker-toggle:focus-visible { outline:2px solid #93c5fd; outline-offset:2px; }
-    .subject-picker-toggle[aria-expanded="true"] { border-color:#2563eb; background:linear-gradient(180deg,#f6faff,#edf5ff); box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+    .subject-picker-toggle[aria-expanded="true"] { border-color:#2171B5; background:linear-gradient(180deg,#f6faff,#edf5ff); box-shadow:0 0 0 3px rgba(33,113,181,.25); }
     .picker-copy { flex:1; min-width:0; display:flex; flex-direction:column; gap:.16rem; }
     .picker-label { font-size:.58rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:#8a98ac; }
     .picker-current { display:flex; align-items:center; gap:.5rem; min-width:0; }
     .picker-meta { flex:0 0 auto; display:flex; align-items:center; gap:.3rem; }
     .picker-caret { flex:0 0 auto; width:16px; height:16px; fill:none; stroke:#7b8da5; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transition:transform .28s cubic-bezier(.4,0,.2,1), stroke .18s ease; }
-    .subject-picker-toggle[aria-expanded="true"] .picker-caret { transform:rotate(180deg); stroke:#1d4ed8; }
+    .subject-picker-toggle[aria-expanded="true"] .picker-caret { transform:rotate(180deg); stroke:#08519C; }
     .subject-menu { position:absolute; left:0; right:0; top:calc(100% + .4rem); z-index:40; display:grid; grid-template-rows:0fr; opacity:0; visibility:hidden; transform:translateY(-6px); border-radius:14px; background:#fff; box-shadow:0 20px 44px rgba(15,35,70,.16); overflow:hidden; transition:grid-template-rows .32s cubic-bezier(.4,0,.2,1), opacity .22s ease, transform .32s cubic-bezier(.4,0,.2,1), visibility .32s; }
     .subject-menu.open { grid-template-rows:1fr; opacity:1; visibility:visible; transform:none; }
     .subject-menu-inner { min-height:0; overflow:hidden; }
@@ -262,29 +297,45 @@ import { Note, Subject, isApprovedEnrollment } from '../../../core/models';
     .subject-option { display:flex; align-items:center; gap:.5rem; width:100%; padding:.5rem .55rem; border:1px solid transparent; border-radius:9px; background:none; cursor:pointer; text-align:left; transition:background .15s ease, border-color .15s ease; }
     .subject-option:hover { background:#f3f8ff; }
     .subject-option:focus-visible { outline:2px solid #93c5fd; outline-offset:-1px; }
-    .subject-option.on { border-color:#2563eb; background:linear-gradient(180deg,#f2f7ff,#e8f1ff); }
-    .subject-option.on .pill-code { background:#2563eb; color:#fff; }
+    .subject-option.on { border-color:#2171B5; background:linear-gradient(180deg,#f2f7ff,#e8f1ff); }
+    .subject-option.on .pill-code { background:#2171B5; color:#fff; }
     .subject-option.on .pill-name { color:#10233d; }
-    .pill-code { flex:0 0 auto; padding:.18rem .42rem; border-radius:5px; background:#eaf2fe; color:#3563a8; font-size:.63rem; font-weight:800; letter-spacing:.05em; text-transform:uppercase; white-space:nowrap; }
+    .pill-code { flex:0 0 auto; padding:.18rem .42rem; border-radius:5px; background:#E6ECFA; color:#1E3A8A; font-size:.63rem; font-weight:800; letter-spacing:.05em; text-transform:uppercase; white-space:nowrap; }
     .pill-name { flex:1; min-width:0; font-size:.79rem; font-weight:600; color:#334c6b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .pill-count { flex:0 0 auto; min-width:19px; height:19px; padding:0 .3rem; border-radius:6px; display:grid; place-items:center; font-size:.65rem; font-weight:800; background:#eef3fb; color:#5b708c; font-variant-numeric:tabular-nums; }
 
-    .notes-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(262px,1fr)); gap:.8rem; }
-    .note-card { position:relative; overflow:hidden; display:flex; flex-direction:column; gap:.45rem; padding:1rem 1.05rem .9rem; border:1px solid #e3ebf6; border-radius:13px; background:linear-gradient(180deg,#ffffff,#fbfdff); text-decoration:none; transition:border-color .15s ease, box-shadow .15s ease, transform .15s ease; }
-    .note-card::before { content:""; position:absolute; left:0; right:0; top:0; height:3px; background:linear-gradient(90deg,#93c5fd,#2563eb 55%,#1d4ed8); opacity:.85; }
-    .note-card:hover { border-color:#c6dcf7; box-shadow:0 12px 24px rgba(15,35,70,.08); transform:translateY(-2px); }
-    .note-card:focus-visible { outline:2px solid #93c5fd; outline-offset:2px; }
+    .notes-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(262px,1fr)); gap:1rem; }
+    .note-card { position:relative; display:flex; flex-direction:column; gap:.5rem; min-height:190px; padding:1.15rem 1.2rem 1.05rem; border-radius:18px; color:#1b1b1f; text-decoration:none; background:#9CCBF5; box-shadow:0 6px 16px rgba(8,48,107,.18); transition:transform .15s ease, box-shadow .15s ease; }
+    .note-card.c-blue { background:#9CCBF5; }
+    .note-card.c-orange { background:#FFC96B; }
+    .note-card.c-coral { background:#FF9B7B; }
+    .note-card.c-purple { background:#B79CF5; }
+    .note-card.c-lime, .note-card.c-green { background:#E3EC8A; }
+    .note-card:hover { transform:translateY(-3px); box-shadow:0 14px 26px rgba(8,48,107,.28); }
+    .note-card:focus-visible { outline:3px solid #fff; outline-offset:2px; }
     .note-top { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; }
-    .note-subject { font-size:.63rem; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:#3563a8; background:#eef4fe; padding:.16rem .42rem; border-radius:5px; }
-    .note-module { font-size:.65rem; font-weight:700; color:#6b7c92; background:#f1f5fa; padding:.16rem .42rem; border-radius:5px; }
-    .note-title { margin-top:.1rem; font-size:1rem; line-height:1.35; letter-spacing:-.01em; color:#152b47; }
-    .note-snippet { margin:0; font-size:.81rem; line-height:1.55; color:#7b8ca1; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
-    .note-foot { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-top:auto; padding-top:.65rem; border-top:1px solid #f1f6fc; font-size:.71rem; color:#a3b0c1; }
-    .note-date { display:inline-flex; align-items:center; gap:.28rem; }
+    .note-subject { font-size:.63rem; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:#1b1b1f; background:rgba(255,255,255,.6); padding:.16rem .45rem; border-radius:6px; }
+    .note-module { font-size:.65rem; font-weight:700; color:#1b1b1f; background:rgba(0,0,0,.09); padding:.16rem .45rem; border-radius:6px; }
+    .note-title { margin-top:.15rem; font-size:1.05rem; line-height:1.35; font-weight:800; text-transform:uppercase; color:#1b1b1f; }
+    .note-snippet { margin:0; font-size:.82rem; line-height:1.55; color:#2a2a30; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+    .note-foot { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-top:auto; padding-top:.7rem; font-size:.74rem; font-weight:600; color:#2a2a30; }
+    .note-date { display:inline-flex; align-items:center; gap:.3rem; }
     .note-date svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
-    .note-open { display:inline-flex; align-items:center; gap:.22rem; font-weight:700; color:#c3cede; transition:color .15s ease; }
-    .note-open svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-    .note-card:hover .note-open { color:#2563eb; }
+    .note-open { display:grid; place-items:center; width:34px; height:34px; border-radius:50%; background:#16161a; color:#fff; transition:transform .15s ease; }
+    .note-open svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+    .note-card:hover .note-open { transform:translateX(3px); }
+
+    .field .title-input { text-transform:uppercase; font-weight:800; }
+    .field .title-input::placeholder { text-transform:none; font-weight:400; }
+
+    .color-picker { display:grid; grid-template-columns:1fr 1fr; gap:.35rem .6rem; margin-top:.2rem; padding:.4rem; border:1px solid #e2e8f0; border-radius:12px; background:#fbfdff; }
+    .color-option { display:flex; align-items:center; gap:.6rem; padding:.55rem .7rem; border:1px solid transparent; border-radius:10px; background:none; font:inherit; font-size:.8rem; font-weight:600; color:#334c6b; text-align:left; cursor:pointer; }
+    .color-option:hover { background:#f1f5f9; }
+    .color-option:focus-visible { outline:2px solid #2171B5; outline-offset:2px; }
+    .color-option.selected { border-color:#bcd3f5; background:#eef5ff; color:#0F1F3D; font-weight:800; }
+    .color-dot { width:14px; height:14px; flex:0 0 auto; border-radius:50%; box-shadow:inset 0 0 0 1px rgba(0,0,0,.15); }
+    .color-option.selected .color-dot { box-shadow:0 0 0 2px #fff, 0 0 0 4px #2171B5; }
+    .color-name { font-size:.8rem; }
 
     .empty-state { display:flex; flex-direction:column; align-items:center; padding:2.4rem 1.5rem; text-align:center; background:#fff; border:1px dashed #d3e0f2; border-radius:16px; }
     .empty-icon { width:46px; height:46px; margin-bottom:.75rem; border-radius:12px; display:grid; place-items:center; background:#eef4fe; color:#3563a8; }
@@ -303,13 +354,20 @@ export class StudentNotesComponent implements OnInit, OnDestroy {
   loading = signal(true);
   showForm = signal(false);
   subjectMenuOpen = signal(false);
+  colors = [
+    { key: 'orange', label: 'Sunny', dot: '#FFC96B' },
+    { key: 'coral', label: 'Coral', dot: '#FF9B7B' },
+    { key: 'purple', label: 'Violet', dot: '#B79CF5' },
+    { key: 'lime', label: 'Lime', dot: '#E3EC8A' },
+    { key: 'blue', label: 'Sky', dot: '#9CCBF5' },
+  ];
   saving = signal(false);
   error = signal('');
   notice = signal('');
 
   search = '';
   subjectFilter = '';
-  form = { subjectId: '', moduleTag: '', title: '', content: '' };
+  form = { subjectId: '', moduleTag: '', title: '', content: '', color: 'blue' };
 
   totalNotes = computed(() => this.notes().length);
   subjectCount = computed(() => new Set(this.notes().map(n => n.subjectId)).size);
@@ -417,7 +475,7 @@ export class StudentNotesComponent implements OnInit, OnDestroy {
   }
 
   private resetForm() {
-    this.form = { subjectId: this.subjects()[0]?.id || '', moduleTag: '', title: '', content: '' };
+    this.form = { subjectId: this.subjects()[0]?.id || '', moduleTag: '', title: '', content: '', color: 'blue' };
   }
 
   async create() {
@@ -433,7 +491,7 @@ export class StudentNotesComponent implements OnInit, OnDestroy {
     }
     this.saving.set(true);
     try {
-      await this.data.createNote({
+      const payload: any = {
         subjectId: this.form.subjectId,
         studentId: uid,
         moduleTag: this.form.moduleTag.trim(),
@@ -441,7 +499,9 @@ export class StudentNotesComponent implements OnInit, OnDestroy {
         content: this.form.content.trim(),
         createdAt: Date.now(),
         updatedAt: Date.now(),
-      });
+        color: this.form.color,
+      };
+      await this.data.createNote(payload);
       this.closeForm();
       await this.load();
     } catch (e: any) {
@@ -449,6 +509,11 @@ export class StudentNotesComponent implements OnInit, OnDestroy {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  noteColor(n: Note): string {
+    const c = (n as any).color as string | undefined;
+    return c && this.colors.some(x => x.key === c) || c === 'green' ? (c as string) : 'blue';
   }
 
   subjectCode(id: string) { return this.subjects().find(s => s.id === id)?.code || 'Note'; }
@@ -460,6 +525,6 @@ export class StudentNotesComponent implements OnInit, OnDestroy {
   }
 
   date(ts: number) {
-    return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    return new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
   }
 }

@@ -10,6 +10,8 @@ import { NoticeService } from '../../../core/services/notice.service';
 import { db } from '../../../core/firebase';
 import { Enrollment, InboxItem, NotificationItem, NotificationRecord, Subject, Task, isApprovedEnrollment } from '../../../core/models';
 import { FooterBarComponent } from '../../../shared/footer-bar.component';
+import { LoadingOverlayComponent } from '../../loading/loading-overlay.component';
+import { LoadingService } from '../../loading/loading.service';
 
 type StudentNavItem = { path: string; label: string; subtitle: string; keywords: string[] };
 
@@ -24,8 +26,10 @@ const STUDENT_NAV: StudentNavItem[] = [
 @Component({
   selector: 'app-student-layout',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, RouterLink, FooterBarComponent],
+  imports: [CommonModule, RouterOutlet, RouterLink, FooterBarComponent, LoadingOverlayComponent],
   template: `
+  <app-loading-overlay></app-loading-overlay>
+
   <div class="shell" [class.collapsed]="collapsed()">
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark"><img class="logo" src="acadsync-logo.png" alt="AcadSync logo" /></span><div class="brand-text"><strong>Acad<span class="sync">Sync</span></strong><small>Student Workspace</small></div></div>
@@ -51,24 +55,14 @@ const STUDENT_NAV: StudentNavItem[] = [
               </span>
               <span class="label">Subjects</span>
             </a>
-            <button class="subject-toggle" type="button" *ngIf="subjectNav().length"
-              (click)="toggleSubjects()"
-              [attr.aria-expanded]="subjectsOpen()"
-              aria-controls="studentSubjectLinks"
-              [attr.aria-label]="subjectsOpen() ? 'Collapse subject list' : 'Expand subject list'"
-              [title]="subjectsOpen() ? 'Hide subjects' : 'Show subjects'">
+            <button class="subject-toggle" type="button" *ngIf="subjectNav().length" (click)="toggleSubjects()" [attr.aria-expanded]="subjectsOpen()" aria-controls="studentSubjectLinks" [attr.aria-label]="subjectsOpen() ? 'Collapse subject list' : 'Expand subject list'" [title]="subjectsOpen() ? 'Hide subjects' : 'Show subjects'">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
             </button>
           </div>
           <div class="subject-links-shell" id="studentSubjectLinks" [class.open]="subjectsOpen()" [attr.inert]="subjectsOpen() ? null : ''">
             <div class="subject-links-clip">
               <div class="subject-links" *ngIf="subjectNav().length">
-                <a *ngFor="let s of subjectNav(); let i = index"
-                  [routerLink]="['/student/tasks']"
-                  [queryParams]="{ subject: s.id }"
-                  [title]="s.code + ' — ' + s.name"
-                  [class.active]="isSubjectActive(s.id)"
-                  [style.transition-delay.ms]="subjectsOpen() ? i * 28 : 0">
+                <a *ngFor="let s of subjectNav(); let i = index" [routerLink]="['/student/tasks']" [queryParams]="{ subject: s.id }" [title]="s.code + ' — ' + s.name" [class.active]="isSubjectActive(s.id)" [style.transition-delay.ms]="subjectsOpen() ? i * 28 : 0">
                   <span class="s-code">{{s.code}}</span>
                   <span class="label">{{s.name}}</span>
                 </a>
@@ -108,60 +102,32 @@ const STUDENT_NAV: StudentNavItem[] = [
             <div class="notif-panel" *ngIf="showNotifs()">
               <div class="notif-head">
                 <strong>Notifications</strong>
-                <button class="refresh" (click)="refresh()" title="Refresh" aria-label="Refresh notifications">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V9H15"/></svg>
-                </button>
-              </div>
-              <div class="notif-tabs">
-                <button [class.on]="notifTab() === 'active'" (click)="notifTab.set('active')">
-                  Active <span class="pill">{{notifications().length}}</span>
-                </button>
-                <button [class.on]="notifTab() === 'inbox'" (click)="openInbox()">
-                  Alerts <span class="pill">{{unreadInboxCount()}}</span>
-                </button>
-                <button [class.on]="notifTab() === 'history'" (click)="notifTab.set('history')">
-                  History <span class="pill">{{history().length}}</span>
-                </button>
+                <div class="head-actions">
+                  <button class="mark-all" type="button" (click)="markAllRead()" [disabled]="!hasUnread()">Mark all as read</button>
+                  <button class="refresh" (click)="refresh()" title="Refresh" aria-label="Refresh notifications">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V9H15"/></svg>
+                  </button>
+                </div>
               </div>
               <div class="notif-body">
-                <ng-container *ngIf="notifTab() === 'active'">
-                  <ng-container *ngIf="notifications().length; else noNotif">
-                    <div class="notif" *ngFor="let n of notifications()" [class.unread]="newlyRead().has(n.task.id)" (click)="dismissAlert(n.task.id)" style="cursor:pointer;">
-                      <span class="dot" [class.overdue]="n.type === 'overdue'" aria-hidden="true"></span>
-                      <div class="notif-text"><strong>{{n.task.title}}</strong><small>{{n.subjectName}} · due {{n.dueDate}}</small></div>
-                      <span class="tag" [class.overdue]="n.type === 'overdue'">{{n.type === 'overdue' ? 'Late' : 'Soon'}}</span>
-                    </div>
-                  </ng-container>
-                  <ng-template #noNotif><div class="notif-empty">You're all clear. No deadlines in the next 48 hours.</div></ng-template>
-                </ng-container>
-                <ng-container *ngIf="notifTab() === 'inbox'">
-                  <ng-container *ngIf="inbox().length; else noInbox">
-                    <div class="notif" *ngFor="let i of inbox()" [class.unread]="newlyRead().has(i.id)" (click)="markInboxRead(i.id)" style="cursor:pointer;">
-                      <span class="dot" [class.completed]="i.read" aria-hidden="true"></span>
-                      <div class="notif-text">
-                        <strong>{{i.title}} <span class="tag" *ngIf="newlyRead().has(i.id)">New</span></strong>
-                        <small *ngIf="i.body">{{i.body}}</small>
-                      </div>
-                      <button class="link" *ngIf="!i.read" (click)="markInboxRead(i.id)" style="font-size:.7rem;">Mark read</button>
-                    </div>
-                  </ng-container>
-                  <ng-template #noInbox><div class="notif-empty">No alerts yet.</div></ng-template>
-                </ng-container>
-                <ng-container *ngIf="notifTab() === 'history'">
-                  <ng-container *ngIf="history().length; else noHistory">
-                    <div *ngFor="let g of historyGroups()">
-                      <p class="group-label">{{g.label}}</p>
-                      <div class="notif" *ngFor="let h of g.items">
-                        <span class="dot" [class.overdue]="h.type === 'overdue'" [class.completed]="h.type === 'completed'" aria-hidden="true"></span>
-                        <div class="notif-text">
-                          <strong>{{h.title}}</strong>
-                          <small>{{h.subjectName}} · {{h.type === 'completed' ? 'Completed' : h.type === 'overdue' ? 'Deadline passed' : 'Due soon'}} · {{h.dueDate}}</small>
-                        </div>
-                      </div>
-                    </div>
-                  </ng-container>
-                  <ng-template #noHistory><div class="notif-empty">No history yet. Deadline alerts are saved here as they arrive.</div></ng-template>
-                </ng-container>
+                <div class="notif" *ngFor="let n of urgent()" (click)="openTask(n)" (keydown.enter)="openTask(n)" role="button" tabindex="0" style="cursor:pointer;">
+                  <span class="dot overdue" aria-hidden="true"></span>
+                  <div class="notif-text"><strong class="caption">Hey! Your task {{n.subjectName}} | {{n.task.title}} is due within 3hrs.</strong></div>
+                  <span class="tag overdue">Alert</span>
+                </div>
+                <div class="notif" *ngFor="let n of notifications()" (click)="openTask(n)" (keydown.enter)="openTask(n)" role="button" tabindex="0" style="cursor:pointer;">
+                  <span class="dot" [class.overdue]="n.type === 'overdue'" aria-hidden="true"></span>
+                  <div class="notif-text"><strong class="caption">Hey! Your task {{n.subjectName}} | {{n.task.title}} {{n.type === 'overdue' ? 'is overdue' : 'is due within 24hrs'}}.</strong></div>
+                  <span class="tag" [class.overdue]="n.type === 'overdue'">{{n.type === 'overdue' ? 'Late' : 'Active'}}</span>
+                </div>
+                <div class="notif" *ngFor="let i of inbox()" [class.unread]="newlyRead().has(i.id)" (click)="openInbox(i.id)" (keydown.enter)="openInbox(i.id)" role="button" tabindex="0" style="cursor:pointer;">
+                  <span class="dot" [class.completed]="i.read" aria-hidden="true"></span>
+                  <div class="notif-text">
+                    <strong>{{i.title}}</strong>
+                    <small *ngIf="i.body">{{i.body}}</small>
+                  </div>
+                </div>
+                <div class="notif-empty" *ngIf="!urgent().length && !notifications().length && !inbox().length">You're all clear. No tasks due in the next 24 hours.</div>
               </div>
             </div>
           </div>
@@ -193,7 +159,6 @@ const STUDENT_NAV: StudentNavItem[] = [
       </div>
       <app-footer-bar />
     </main>
-
   </div>
   `,
   styles: [`
@@ -299,6 +264,10 @@ const STUDENT_NAV: StudentNavItem[] = [
     .notif-panel { position:absolute; right:0; top:50px; width:380px; background:#fff; border:1px solid #e1e9f4; border-radius:14px; box-shadow:0 22px 48px rgba(11,30,70,.18); z-index:30; overflow:hidden; color:var(--text); }
     .notif-head { display:flex; align-items:center; justify-content:space-between; padding:.9rem 1rem .7rem; }
     .notif-head strong { font-size:.92rem; letter-spacing:-.01em; }
+    .head-actions { display:flex; align-items:center; gap:.3rem; }
+    .mark-all { padding:.25rem .55rem; border:0; border-radius:7px; background:none; font:inherit; font-size:.74rem; font-weight:600; color:#2563eb; cursor:pointer; transition:background .15s ease, color .15s ease; }
+    .mark-all:hover:not(:disabled) { background:#f1f6fd; color:#1d4ed8; }
+    .mark-all:disabled { color:#a9b6c8; cursor:default; }
     .refresh { display:grid; place-items:center; width:26px; height:26px; border-radius:7px; border:1px solid transparent; background:none; color:#93a1b5; cursor:pointer; transition:background .15s ease, color .15s ease; }
     .refresh:hover { background:#f1f6fd; color:#3563a8; }
     .refresh svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
@@ -318,6 +287,7 @@ const STUDENT_NAV: StudentNavItem[] = [
     .dot.completed { background:#9aa9bd; }
     .notif-text { min-width:0; flex:1; }
     .notif-text strong { display:block; font-size:.82rem; font-weight:600; color:#152b47; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .notif-text strong.caption { white-space:normal; overflow:visible; }
     .notif-text small { display:block; margin-top:.1rem; font-size:.73rem; color:#8494aa; }
     .tag { flex:0 0 auto; font-size:.62rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; padding:.18rem .42rem; border-radius:5px; background:#f1f6fd; color:#4b6c96; }
     .tag.overdue { background:#fdf0ef; color:#b3261e; }
@@ -370,15 +340,19 @@ export class StudentLayoutComponent implements OnInit, OnDestroy {
   showNotifs = signal(false);
   showProfileMenu = signal(false);
   newlyRead = signal<Set<string>>(new Set());
-  private inboxUnsub?: () => void;
+    private inboxUnsub?: () => void;
   private enrollmentUnsub?: () => void;
+  private taskUnsub?: () => void;
   private knownInboxIds = new Set<string>();
   private inboxSnapshotReady = false;
   private readonly inboxStartedAt = Date.now();
   private locallyRead = new Set<string>();
-  /** Task ids whose deadline alert has already been seen (dismissed) for this session. */
-  private dismissedAlerts = new Set<string>();
-  notifTab = signal<'active' | 'history' | 'inbox'>('active');
+  /** Deadline alerts already viewed (clears the badge) and clicked away (hides the row). */
+  private seenAlerts = signal<Set<string>>(new Set());
+  private dismissedAlerts = signal<Set<string>>(new Set());
+  /** Ticks every minute so tasks move between stages while the page stays open. */
+  private now = signal(Date.now());
+  private clock?: ReturnType<typeof setInterval>;
   tasks = signal<Task[]>([]);
   subjects = signal<Subject[]>([]);
   enrollments = signal<Enrollment[]>([]);
@@ -389,38 +363,43 @@ export class StudentLayoutComponent implements OnInit, OnDestroy {
     const semester = p.semester || '1st Semester';
     const enrolledIds = new Set(this.enrollments().filter(isApprovedEnrollment).map(e => e.subjectId));
     return this.subjects()
-      .filter(s =>
-        s.course === p.course &&
-        s.yearLevel === p.yearLevel &&
-        (s.semester || '1st Semester') === semester &&
-        enrolledIds.has(s.id))
+      .filter(s => s.course === p.course && s.yearLevel === p.yearLevel && (s.semester || '1st Semester') === semester && enrolledIds.has(s.id))
       .sort((a, b) => a.code.localeCompare(b.code));
   });
   history = signal<NotificationRecord[]>([]);
   inbox = signal<InboxItem[]>([]);
   photoURL = computed(() => this.auth.profile()?.photoURL || '');
   initials = computed(() => {
-    const parts = (this.auth.profile()?.displayName || 'Student').trim().split(/\s+/).filter(Boolean);
+    const parts = (this.auth.profile()?.displayName || 'Student').trim().split(/\\s+/).filter(Boolean);
     const first = parts[0]?.[0] || 'S';
     const last = parts.length > 1 ? parts[parts.length - 1][0] : '';
     return (first + last).toUpperCase();
   });
-  notifications = computed<NotificationItem[]>(() => {
-    const now = new Date();
-    const in48 = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+  private deadlines = computed(() => {
+    const now = this.now();
+    const hour = 60 * 60 * 1000;
     const map = new Map(this.subjects().map(s => [s.id, s.name]));
-    const items: NotificationItem[] = [];
+    const items: (NotificationItem & { key: string; stage: 'overdue' | 'active' | 'urgent' })[] = [];
     for (const t of this.tasks().filter(t => !t.completed)) {
-      if (this.dismissedAlerts.has(t.id)) continue;
-      const due = new Date(t.dueDate + 'T23:59:59');
-      const base = { id: t.id, task: t, subjectName: map.get(t.subjectId) || 'Subject', dueDate: t.dueDate };
-      if (due < now) items.push({ ...base, type: 'overdue' });
-      else if (due <= in48) items.push({ ...base, type: 'upcoming' });
+      const left = new Date(t.dueDate + 'T23:59:59').getTime() - now;
+      if (left > 24 * hour) continue;
+      const stage = left < 0 ? 'overdue' : left <= 3 * hour ? 'urgent' : 'active';
+      const key = `${stage}_${t.id}`;
+      if (this.dismissedAlerts().has(key)) continue;
+      items.push({
+        id: t.id, task: t, subjectName: map.get(t.subjectId) || 'Subject', dueDate: t.dueDate,
+        type: stage === 'overdue' ? 'overdue' : 'upcoming', stage, key,
+      });
     }
     return items.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   });
+  /** Active: due within 24 hours, plus overdue. */
+  notifications = computed(() => this.deadlines().filter(n => n.stage !== 'urgent'));
+  /** Alert: due within 3 hours. */
+  urgent = computed(() => this.deadlines().filter(n => n.stage === 'urgent'));
   unreadInboxCount = computed(() => this.inbox().filter(i => !i.read).length);
-  badgeCount = computed(() => this.notifications().length + this.unreadInboxCount());
+  badgeCount = computed(() => this.deadlines().filter(n => !this.seenAlerts().has(n.key)).length + this.unreadInboxCount());
+  hasUnread = computed(() => this.newlyRead().size > 0 || this.unreadInboxCount() > 0 || this.badgeCount() > 0);
   historyGroups = computed(() => {
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const yesterday = today.getTime() - 24 * 60 * 60 * 1000;
@@ -440,7 +419,7 @@ export class StudentLayoutComponent implements OnInit, OnDestroy {
   });
   private routerSub?: Subscription;
   private lastEnrollmentRevision = 0;
-  constructor(public auth: AuthService, private data: DataService, private router: Router, public notice: NoticeService) {
+  constructor(public auth: AuthService, private data: DataService, private router: Router, public notice: NoticeService, private loadingService: LoadingService) {
     effect(() => {
       const revision = this.data.enrollmentRevision();
       if (revision === this.lastEnrollmentRevision) return;
@@ -453,29 +432,51 @@ export class StudentLayoutComponent implements OnInit, OnDestroy {
       this.collapsed.set(localStorage.getItem(this.navStateKey) === '1');
       this.subjectsOpen.set(localStorage.getItem(this.subjectsStateKey) !== '0');
     } catch { /* storage unavailable */ }
-    this.currentUrl.set(this.router.url);
+        this.currentUrl.set(this.router.url);
     this.routerSub = this.router.events
       .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
       .subscribe(event => {
-        this.currentUrl.set(event.urlAfterRedirects);
+                this.currentUrl.set(event.urlAfterRedirects);
         this.showNotifs.set(false);
         this.showProfileMenu.set(false);
         this.notice.clear();
+        // Only show loading experience for Dashboard page
+        const page = this.sectionSegment();
+        if (page === 'dashboard' || page === '') {
+          this.loadingService.startLoading(page || 'dashboard');
+        } else {
+          // Skip loading for other pages - hide overlay immediately
+          this.loadingService.setReady();
+        }
       });
     const uid = this.auth.profile()?.uid;
     if (uid) {
       this.setupInboxListener(uid);
       this.setupEnrollmentListener(uid);
     }
+    // Start loading sequence only for Dashboard on initial load
+    const page = this.sectionSegment();
+    if (page === 'dashboard' || page === '') {
+      this.loadingService.startLoading(page || 'dashboard');
+    } else {
+      this.loadingService.setReady();
+    }
+    this.clock = setInterval(() => {
+      const before = this.deadlines().map(n => n.key).join();
+      this.now.set(Date.now());
+      if (uid && before !== this.deadlines().map(n => n.key).join()) void this.syncHistory(uid);
+    }, 60 * 1000);
+
     await this.refresh();
   }
   ngOnDestroy() {
+    if (this.clock) clearInterval(this.clock);
     if (this.inboxUnsub) this.inboxUnsub();
     if (this.enrollmentUnsub) this.enrollmentUnsub();
+    if (this.taskUnsub) this.taskUnsub();
     if (this.routerSub) this.routerSub.unsubscribe();
   }
-  @HostListener('document:click')
-  onDocumentClick() { this.showProfileMenu.set(false); }
+  @HostListener('document:click') onDocumentClick() { this.showProfileMenu.set(false); }
   toggleSidebar() {
     const next = !this.collapsed();
     this.collapsed.set(next);
@@ -504,12 +505,9 @@ export class StudentLayoutComponent implements OnInit, OnDestroy {
         if (this.locallyRead.has(it.id)) it.read = true;
         return it;
       }).sort((a, b) => b.createdAt - a.createdAt);
-      // Show a toast when a new alert arrives while the student is online.
       const fresh = this.inboxSnapshotReady
         ? items.filter(i => !this.knownInboxIds.has(i.id) && !i.read)
-        : items.filter(i =>
-            !this.knownInboxIds.has(i.id) && !i.read &&
-            (i.createdAt || 0) >= this.inboxStartedAt - 15000);
+        : items.filter(i => !this.knownInboxIds.has(i.id) && !i.read && (i.createdAt || 0) >= this.inboxStartedAt - 15000);
       const other = fresh[0];
       if (other) {
         const detail = other.body ? ` — ${other.body}` : '';
@@ -532,18 +530,25 @@ export class StudentLayoutComponent implements OnInit, OnDestroy {
     const uid = this.auth.profile()?.uid;
     if (!uid) return;
     try {
-      const [tasks, subjects, enrollments] = await Promise.all([
-        this.data.getTasks(uid),
+      const [subjects, enrollments] = await Promise.all([
         this.data.getSubjects(),
         this.data.getEnrollments(uid).catch(() => [] as Enrollment[]),
       ]);
-      this.tasks.set(tasks); this.subjects.set(subjects); this.enrollments.set(enrollments);
+      this.subjects.set(subjects); this.enrollments.set(enrollments);
       if (!this.inboxUnsub) this.setupInboxListener(uid);
+      if (!this.taskUnsub) this.setupTaskListener(uid);
       await this.syncHistory(uid);
     } catch {
       // The shell still works without its badge data; never surface a
       // permission or network hiccup as an unhandled rejection.
     }
+  }
+  /** Live task list so alerts and completed history follow My Tasks changes. */
+  private setupTaskListener(uid: string) {
+    this.taskUnsub = this.data.watchTasks(uid, tasks => {
+      this.tasks.set(tasks);
+      void this.syncHistory(uid);
+    }, () => { /* ignore */ });
   }
   private async refreshEnrollments() {
     const uid = this.auth.profile()?.uid;
@@ -566,17 +571,11 @@ export class StudentLayoutComponent implements OnInit, OnDestroy {
         this.inbox.set(this.inbox().map(i => ({ ...i, read: true })));
         this.data.markAllInboxRead(uid).catch(() => { /* best effort */ });
       }
-      // Dismiss active deadline alerts (they clear themselves once the window
-      // passes) so the badge number can be cleared once the user views them.
-      this.notifications().forEach(n => this.dismissedAlerts.add(n.task.id));
+      // Clear the badge; the rows stay listed.
+      this.markSeen(this.deadlines().map(n => n.key));
     } else {
       this.newlyRead.set(new Set());
     }
-  }
-  openInbox() {
-    this.notifTab.set('inbox');
-    const uid = this.auth.profile()?.uid;
-    if (uid) { this.inbox().forEach(i => this.locallyRead.add(i.id)); this.inbox.set(this.inbox().map(i => ({ ...i, read: true }))); this.data.markAllInboxRead(uid).catch(() => { /* best effort */ }); }
   }
   async markInboxRead(id: string) {
     this.locallyRead.add(id);
@@ -584,8 +583,36 @@ export class StudentLayoutComponent implements OnInit, OnDestroy {
     this.newlyRead.update(set => { const n = new Set(set); n.delete(id); return n; });
     try { await this.data.markInboxRead(id); } catch { /* local read state already applied */ }
   }
-  /** Clicking a deadline alert dismisses it until a newer one arrives. */
-  dismissAlert(taskId: string) { this.dismissedAlerts.add(taskId); }
+  /** Clicking a deadline notification keeps it in the list and opens that subject's tasks. */
+  openTask(n: { key: string; task: Task }) {
+    this.markSeen([n.key]);
+    this.closeNotifs();
+    this.router.navigate(['/student/tasks'], { queryParams: n.task.subjectId ? { subject: n.task.subjectId } : {} });
+  }
+  /** Clicking an inbox notification marks it read (it stays listed) and opens the tasks page. */
+  openInbox(id: string) {
+    this.markInboxRead(id);
+    this.closeNotifs();
+    this.router.navigate(['/student/tasks']);
+  }
+  private closeNotifs() {
+    this.showNotifs.set(false);
+    this.newlyRead.set(new Set());
+  }
+  /** Marks every inbox message and deadline alert as read and clears the unread highlights and badge. */
+  markAllRead() {
+    this.newlyRead.set(new Set());
+    const uid = this.auth.profile()?.uid;
+    if (uid) {
+      this.inbox().forEach(i => this.locallyRead.add(i.id));
+      this.inbox.set(this.inbox().map(i => ({ ...i, read: true })));
+      this.data.markAllInboxRead(uid).catch(() => { /* best effort */ });
+    }
+    this.markSeen(this.deadlines().map(n => n.key));
+  }
+  private markSeen(keys: string[]) { this.seenAlerts.update(set => new Set([...set, ...keys])); }
+  /** Clicking a deadline alert hides it until the task reaches its next stage. */
+  dismissAlert(key: string) { this.dismissedAlerts.update(set => new Set([...set, key])); }
   /** Saves new deadline events so the History tab keeps them after they expire. */
   private async syncHistory(uid: string) {
     try {
@@ -593,7 +620,7 @@ export class StudentLayoutComponent implements OnInit, OnDestroy {
       this.history.set(saved);
       const known = new Set(saved.map(h => h.id));
       const fresh: NotificationRecord[] = [];
-      for (const n of this.notifications()) {
+      for (const n of this.deadlines()) {
         const id = `${n.type}_${n.task.id}`;
         if (known.has(id)) continue;
         fresh.push({

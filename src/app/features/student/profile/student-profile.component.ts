@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/services/auth.service';
 import { DataService } from '../../../core/services/data.service';
 import { NoticeService } from '../../../core/services/notice.service';
+import { LoadingService } from '../../loading/loading.service';
 import { COURSES, SECTIONS, YEAR_LEVELS } from '../../../core/models';
 
 @Component({
@@ -51,16 +52,20 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../../core/models';
         </span>
         <div class="panel-copy">
           <h2>Personal Information</h2>
-          <p>Update your name, photo, and academic details.</p>
+          <p>Update your name and photo. Academic details are locked.</p>
         </div>
       </header>
       <form (ngSubmit)="save()" class="form">
         <div class="field"><label>Display Name</label><input [(ngModel)]="form.displayName" name="displayName" required /></div>
         <h4 class="form-sub">Academic details</h4>
-        <div class="field"><label>Course</label><select [(ngModel)]="form.course" name="course"><option *ngFor="let c of courses" [value]="c">{{c}}</option></select></div>
+        <p class="lock-note">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10" width="15" height="10" rx="2.4"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/></svg>
+          These details are locked to keep school records accurate. Contact your admin if something needs correcting.
+        </p>
+        <div class="field"><label>Course</label><input class="locked" [value]="form.course" readonly disabled aria-readonly="true" /></div>
         <div class="field-grid">
-          <div class="field"><label>Year Level</label><select [(ngModel)]="form.yearLevel" name="yearLevel"><option *ngFor="let y of years" [value]="y">{{y}}</option></select></div>
-          <div class="field"><label>Section</label><select [(ngModel)]="form.section" name="section"><option *ngFor="let s of sections" [value]="s">{{s}}</option></select></div>
+          <div class="field"><label>Year Level</label><input class="locked" [value]="form.yearLevel" readonly disabled aria-readonly="true" /></div>
+          <div class="field"><label>Section</label><input class="locked" [value]="form.section" readonly disabled aria-readonly="true" /></div>
         </div>
         <p class="error" *ngIf="error()">{{error()}}</p>
         <div class="form-actions">
@@ -197,6 +202,10 @@ import { COURSES, SECTIONS, YEAR_LEVELS } from '../../../core/models';
     .form-actions .btn { width:auto; }
     .error { margin:0; padding:.6rem .75rem; font-size:.8rem; color:#b3261e; background:#fdf3f2; border:1px solid #f6d5d0; border-radius:9px; }
 
+    .lock-note { display:flex; align-items:flex-start; gap:.45rem; margin:0; font-size:.74rem; line-height:1.45; color:#7c8ba1; }
+    .lock-note svg { flex:0 0 14px; width:14px; height:14px; margin-top:1px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+    .field input.locked { background:#f1f5f9; color:#64748b; border-color:#e3ebf6; cursor:not-allowed; opacity:1; }
+
     /* Account details */
     .detail-grid { display:flex; flex-direction:column; gap:.55rem; }
     .detail-item { display:flex; flex-direction:column; gap:.12rem; padding:.62rem .78rem; border:1px solid #e3ebf6; border-radius:10px; background:#fbfdff; }
@@ -257,7 +266,7 @@ export class StudentProfileComponent implements OnInit {
     if (s === 'pending') return 'Pending approval';
     return 'Active account';
   }
-  constructor(public auth: AuthService, private data: DataService, private notice: NoticeService) {}
+  constructor(public auth: AuthService, private data: DataService, private notice: NoticeService, private loadingService: LoadingService) {}
   async ngOnInit() {
     const p = this.auth.studentProfile();
     this.form = {
@@ -268,6 +277,7 @@ export class StudentProfileComponent implements OnInit {
       section: p?.section || SECTIONS[0],
     };
     await this.loadCourses();
+    this.loadingService.complete();
   }
   async loadCourses() {
     try {
@@ -305,11 +315,7 @@ export class StudentProfileComponent implements OnInit {
       this.form.photoURL = photoURL;
       if (this.photoPreview()) { URL.revokeObjectURL(this.photoPreview()); this.photoPreview.set(''); }
       await this.auth.updateOwnProfile({ displayName: this.form.displayName.trim(), photoURL } as any);
-      await this.data.updateStudent(uid, {
-        course: this.form.course,
-        yearLevel: this.form.yearLevel,
-        section: this.form.section,
-      });
+      // Academic details (course, year level, section) are read-only and are never written from this page.
       await this.auth.loadProfile(uid);
       this.saved.set(true);
     } catch (e: any) { this.error.set(e?.message || 'Failed to save profile.'); }

@@ -76,6 +76,9 @@ export interface Enrollment {
   createdAt: number;
 }
 
+export type TaskPriority = 'High' | 'Medium' | 'Low';
+export const TASK_PRIORITIES: TaskPriority[] = ['High', 'Medium', 'Low'];
+
 export interface Task {
   id: string;
   subjectId: string;
@@ -83,9 +86,60 @@ export interface Task {
   title: string;
   description?: string;
   dueDate: string; // ISO date
+  dueTime?: string; // "HH:mm", e.g. "14:30"
   completed: boolean;
+  /** Optional for older records; missing priority is shown as Medium. */
+  priority?: TaskPriority;
   createdAt: number;
   completedAt?: number;
+}
+
+export interface TaskStats {
+  total: number;
+  todo: number;
+  done: number;
+  overdue: number;
+  pct: number;
+}
+
+/** Fills safe defaults for legacy or partial task records. */
+export function normalizeTask(raw: Partial<Task> & { id: string }): Task {
+  const priority = raw.priority === 'High' || raw.priority === 'Medium' || raw.priority === 'Low' ? raw.priority : 'Medium';
+  const task: Task = {
+    id: raw.id,
+    studentId: typeof raw.studentId === 'string' ? raw.studentId : '',
+    subjectId: typeof raw.subjectId === 'string' ? raw.subjectId : '',
+    title: typeof raw.title === 'string' ? raw.title : '',
+    description: typeof raw.description === 'string' ? raw.description : '',
+    dueDate: typeof raw.dueDate === 'string' ? raw.dueDate : '',
+    completed: raw.completed === true,
+    priority,
+    createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0,
+  };
+  if (typeof raw.dueTime === 'string') task.dueTime = raw.dueTime;
+  if (typeof raw.completedAt === 'number') task.completedAt = raw.completedAt;
+  return task;
+}
+
+export function isTaskOverdue(task: Task, now = Date.now()): boolean {
+  if (task.completed === true || !task.dueDate) return false;
+  const due = new Date(`${task.dueDate}T${task.dueTime || '23:59:59'}`).getTime();
+  return Number.isFinite(due) && due < now;
+}
+
+export function calculateTaskStats(tasks: Task[], now = Date.now()): TaskStats {
+  const total = tasks.length;
+  const done = tasks.filter(t => t.completed === true).length;
+  const overdue = tasks.filter(t => isTaskOverdue(t, now)).length;
+  return { total, todo: total - done, done, overdue, pct: total ? Math.round((done / total) * 100) : 0 };
+}
+
+export function sortTasksByDueDate(tasks: Task[]): Task[] {
+  return [...tasks].sort((a, b) => {
+    const da = a.dueDate || '9999-12-31';
+    const db = b.dueDate || '9999-12-31';
+    return da.localeCompare(db) || (a.dueTime || '23:59').localeCompare(b.dueTime || '23:59') || (a.createdAt || 0) - (b.createdAt || 0);
+  });
 }
 
 export interface Note {
@@ -95,6 +149,7 @@ export interface Note {
   title: string;
   content: string;
   moduleTag: string;
+  color?: string;
   createdAt: number;
   updatedAt: number;
 }
